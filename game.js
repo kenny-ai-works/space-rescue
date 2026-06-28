@@ -152,21 +152,47 @@ function drawPlayer() {
 
     ctx.save(); // 描画状態を保存（他の描画に影響しないように）
 
-    // --- エンジン炎（ゆらぎ効果）---
-    const flameLen = 14 + Math.random() * 10;
-    const grad = ctx.createLinearGradient(x, y + height / 2, x, y + height / 2 + flameLen);
-    grad.addColorStop(0, 'rgba(255, 140, 0, 0.9)');
-    grad.addColorStop(1, 'rgba(255, 50, 0, 0)');
-    ctx.fillStyle = grad;
+    // --- エンジン炎（青い炎・ゆらぎ効果）---
+    const flameLen = 18 + Math.random() * 12;
+
+    // 左エンジン炎
+    const gradL = ctx.createLinearGradient(x - 10, y + height / 2, x - 10, y + height / 2 + flameLen);
+    gradL.addColorStop(0, 'rgba(80, 180, 255, 1)');
+    gradL.addColorStop(0.4, 'rgba(30, 100, 255, 0.8)');
+    gradL.addColorStop(1, 'rgba(0, 40, 180, 0)');
+    ctx.fillStyle = gradL;
     ctx.beginPath();
-    ctx.moveTo(x - 10, y + height / 2 - 4);
-    ctx.lineTo(x,      y + height / 2 + flameLen);
-    ctx.lineTo(x + 10, y + height / 2 - 4);
+    ctx.moveTo(x - 16, y + height / 2 - 2);
+    ctx.lineTo(x - 10, y + height / 2 + flameLen);
+    ctx.lineTo(x - 4,  y + height / 2 - 2);
     ctx.closePath();
     ctx.fill();
 
-    // --- 機体本体（シアン色のシップ）---
-    ctx.fillStyle = '#00e5ff';
+    // 右エンジン炎
+    const gradR = ctx.createLinearGradient(x + 10, y + height / 2, x + 10, y + height / 2 + flameLen);
+    gradR.addColorStop(0, 'rgba(80, 180, 255, 1)');
+    gradR.addColorStop(0.4, 'rgba(30, 100, 255, 0.8)');
+    gradR.addColorStop(1, 'rgba(0, 40, 180, 0)');
+    ctx.fillStyle = gradR;
+    ctx.beginPath();
+    ctx.moveTo(x + 4,  y + height / 2 - 2);
+    ctx.lineTo(x + 10, y + height / 2 + flameLen);
+    ctx.lineTo(x + 16, y + height / 2 - 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // 炎のグロー
+    ctx.shadowBlur = 18;
+    ctx.shadowColor = '#4488ff';
+    ctx.shadowBlur = 0;
+
+    // --- 機体本体（白ベース）---
+    // メインボディ
+    const bodyGrad = ctx.createLinearGradient(x - width / 2, y, x + width / 2, y);
+    bodyGrad.addColorStop(0,   '#c0d8f0'); // 左端：やや青みがかった白
+    bodyGrad.addColorStop(0.5, '#ffffff'); // 中央：純白
+    bodyGrad.addColorStop(1,   '#c0d8f0'); // 右端：やや青みがかった白
+    ctx.fillStyle = bodyGrad;
     ctx.beginPath();
     ctx.moveTo(x,              y - height / 2);      // 先端（上）
     ctx.lineTo(x + width / 2,  y + height / 2);      // 右下
@@ -176,26 +202,56 @@ function drawPlayer() {
     ctx.closePath();
     ctx.fill();
 
-    // 機体のエッジをやや明るく（輪郭）
-    ctx.strokeStyle = '#80f0ff';
-    ctx.lineWidth = 1;
+    // 機体の輪郭（青いエッジ）
+    ctx.strokeStyle = '#3399ff';
+    ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // --- コックピット（暗い楕円）---
-    ctx.fillStyle = '#003344';
+    // --- 中央ライン（ボディの継ぎ目）---
+    ctx.strokeStyle = 'rgba(100, 160, 220, 0.6)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, y - height / 2 + 4);
+    ctx.lineTo(x, y + height / 4);
+    ctx.stroke();
+
+    // --- コックピット（青みがかった暗色）---
+    ctx.fillStyle = '#001833';
     ctx.beginPath();
     ctx.ellipse(x, y - height / 8, width / 5.5, height / 7, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // コックピットのハイライト
-    ctx.fillStyle = 'rgba(0, 200, 255, 0.3)';
+    // コックピット枠（青いリング）
+    ctx.strokeStyle = '#3399ff';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // コックピットのハイライト（青白い反射）
+    ctx.fillStyle = 'rgba(150, 210, 255, 0.35)';
     ctx.beginPath();
     ctx.ellipse(x - 2, y - height / 7, width / 10, height / 14, -0.3, 0, Math.PI * 2);
     ctx.fill();
 
-    // --- 左右ウイング装飾ライン ---
-    ctx.strokeStyle = 'rgba(0, 200, 255, 0.5)';
-    ctx.lineWidth = 1;
+    // --- 左右ウイング：青いアクセントライン ---
+    ctx.strokeStyle = '#2288ff';
+    ctx.lineWidth = 2;
+    // 左ウイング
+    ctx.beginPath();
+    ctx.moveTo(x - width / 4, y + height / 6);
+    ctx.lineTo(x - width / 2 + 4, y + height / 2 - 2);
+    ctx.stroke();
+    // 右ウイング
+    ctx.beginPath();
+    ctx.moveTo(x + width / 4, y + height / 6);
+    ctx.lineTo(x + width / 2 - 4, y + height / 2 - 2);
+    ctx.stroke();
+
+    // ウイングの青いグロー
+    ctx.save();
+    ctx.shadowBlur = 8;
+    ctx.shadowColor = '#2288ff';
+    ctx.strokeStyle = 'rgba(50, 150, 255, 0.5)';
+    ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(x - width / 4, y + height / 6);
     ctx.lineTo(x - width / 2 + 4, y + height / 2 - 2);
@@ -204,6 +260,7 @@ function drawPlayer() {
     ctx.moveTo(x + width / 4, y + height / 6);
     ctx.lineTo(x + width / 2 - 4, y + height / 2 - 2);
     ctx.stroke();
+    ctx.restore();
 
     ctx.restore(); // 描画状態を元に戻す
 }
