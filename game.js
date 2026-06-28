@@ -81,6 +81,30 @@ function shootBeam() {
 
 
 // ============================================================
+// 4-B. 敵機の管理
+// ============================================================
+// 敵もビームと同じく配列で管理する
+// 一定間隔でspawnEnemy()が呼ばれ、画面上部に出現する
+const enemies = [];
+
+// 出現間隔（ミリ秒）
+const ENEMY_SPAWN_INTERVAL = 2000; // 2秒に1機
+let lastEnemySpawnTime = 0;
+
+function spawnEnemy() {
+    const w = 48;
+    const h = 40;
+    enemies.push({
+        x:      Math.random() * (canvas.width - w) + w / 2, // 左右ランダム
+        y:      -h,  // 画面上端の外からスタート
+        width:  w,
+        height: h,
+        speed:  1.2  // ゆっくり下へ移動
+    });
+}
+
+
+// ============================================================
 // 5. キー入力の管理
 // ============================================================
 // キーが押されている間 keys[キー名] = true になる
@@ -311,7 +335,103 @@ function drawBeams() {
 
 
 // ============================================================
-// 6-D. UI（画面上の情報表示）
+// 6-D. 敵機の更新・描画
+// ============================================================
+
+function updateEnemies(now) {
+    // 一定間隔で敵を出現させる
+    if (now - lastEnemySpawnTime > ENEMY_SPAWN_INTERVAL) {
+        spawnEnemy();
+        lastEnemySpawnTime = now;
+    }
+
+    // 敵を下に移動させ、画面外に出たら削除
+    for (let i = enemies.length - 1; i >= 0; i--) {
+        enemies[i].y += enemies[i].speed;
+        if (enemies[i].y > canvas.height + 60) {
+            enemies.splice(i, 1);
+        }
+    }
+}
+
+function drawEnemy(e) {
+    const { x, y, width, height } = e;
+
+    ctx.save();
+
+    // --- 機体本体（ダークグレー、下向きの鋭角なボディ）---
+    // 左右対称の六角形に近い形。頂点が下（プレイヤーとは逆向き）
+    const bodyGrad = ctx.createLinearGradient(x, y - height / 2, x, y + height / 2);
+    bodyGrad.addColorStop(0, '#5a5a6a'); // 上：やや明るいグレー
+    bodyGrad.addColorStop(1, '#2a2a36'); // 下：暗いグレー
+    ctx.fillStyle = bodyGrad;
+
+    ctx.beginPath();
+    ctx.moveTo(x,              y + height / 2);  // 下先端
+    ctx.lineTo(x + width / 2,  y - height / 4);  // 右下
+    ctx.lineTo(x + width / 3,  y - height / 2);  // 右上
+    ctx.lineTo(x - width / 3,  y - height / 2);  // 左上
+    ctx.lineTo(x - width / 2,  y - height / 4);  // 左下
+    ctx.closePath();
+    ctx.fill();
+
+    // 輪郭（暗めの赤でプレイヤーと差別化）
+    ctx.strokeStyle = '#cc3333';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // --- 中央ライン（機体の継ぎ目）---
+    ctx.strokeStyle = 'rgba(180, 80, 80, 0.5)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, y - height / 2 + 4);
+    ctx.lineTo(x, y + height / 2 - 4);
+    ctx.stroke();
+
+    // --- コックピット（赤みがかった暗色）---
+    ctx.fillStyle = '#1a0808';
+    ctx.beginPath();
+    ctx.ellipse(x, y - height / 8, width / 6, height / 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#993333';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // --- 左右ウイングの赤いアクセントライン ---
+    ctx.strokeStyle = 'rgba(200, 60, 60, 0.7)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x - width / 3, y - height / 4);
+    ctx.lineTo(x - width / 2, y - height / 4);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x + width / 3, y - height / 4);
+    ctx.lineTo(x + width / 2, y - height / 4);
+    ctx.stroke();
+
+    // --- エンジン（上部に小さい赤い炎）---
+    const flameLen = 8 + Math.random() * 6;
+    const eGrad = ctx.createLinearGradient(x, y - height / 2, x, y - height / 2 - flameLen);
+    eGrad.addColorStop(0, 'rgba(220, 80, 40, 0.9)');
+    eGrad.addColorStop(1, 'rgba(200, 40, 0, 0)');
+    ctx.fillStyle = eGrad;
+    ctx.beginPath();
+    ctx.moveTo(x - 8, y - height / 2 + 2);
+    ctx.lineTo(x,     y - height / 2 - flameLen);
+    ctx.lineTo(x + 8, y - height / 2 + 2);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+}
+
+function drawEnemies() {
+    enemies.forEach(e => drawEnemy(e));
+}
+
+
+// ============================================================
+// 6-E. UI（画面上の情報表示）
 // ============================================================
 
 function drawUI() {
@@ -342,15 +462,18 @@ function gameLoop() {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     // --- 更新（位置を動かす）---
+    const now = Date.now();
     updateStars();
     updatePlayer();
     updateBeams();
+    updateEnemies(now); // 敵の出現・移動
 
     // --- 描画（順番が奥→手前になるように）---
-    drawStars();   // 一番奥
-    drawBeams();   // ビーム
-    drawPlayer();  // プレイヤー（一番手前）
-    drawUI();      // UIは常に最前面
+    drawStars();    // 一番奥
+    drawBeams();    // ビーム
+    drawEnemies();  // 敵機
+    drawPlayer();   // プレイヤー（一番手前）
+    drawUI();       // UIは常に最前面
 
     // --- 次のフレームをリクエスト ---
     requestAnimationFrame(gameLoop);
