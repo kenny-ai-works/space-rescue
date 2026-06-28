@@ -1,0 +1,303 @@
+// ========================================
+// SPACE RESCUE - メインゲームファイル
+// ========================================
+// 【構成の概要】
+//  1. キャンバスの取得・設定
+//  2. 星（背景）の生成
+//  3. プレイヤーの設定
+//  4. ビーム（弾）の管理
+//  5. キー入力の管理
+//  6. 各オブジェクトの更新・描画関数
+//  7. ゲームループ（毎フレーム呼ばれる）
+// ========================================
+
+
+// ============================================================
+// 1. キャンバスの取得と設定
+// ============================================================
+// HTMLの <canvas id="gameCanvas"> を取得
+const canvas = document.getElementById('gameCanvas');
+// 2D描画コンテキスト（絵を描くための道具箱）
+const ctx = canvas.getContext('2d');
+
+// ゲーム画面のサイズ（ピクセル）
+canvas.width  = 800;
+canvas.height = 600;
+
+
+// ============================================================
+// 2. 星（背景）の生成
+// ============================================================
+const stars = [];
+const STAR_COUNT = 180; // 星の数
+
+for (let i = 0; i < STAR_COUNT; i++) {
+    stars.push({
+        x:          Math.random() * canvas.width,   // ランダムなX座標
+        y:          Math.random() * canvas.height,  // ランダムなY座標
+        size:       Math.random() * 1.8 + 0.3,      // 星のサイズ（0.3〜2.1）
+        speed:      Math.random() * 0.8 + 0.2,      // 流れる速度（遠い星は遅い）
+        brightness: Math.random()                   // 明るさ（チカチカ用）
+    });
+}
+
+
+// ============================================================
+// 3. プレイヤーの設定
+// ============================================================
+const player = {
+    x:      canvas.width / 2, // 初期位置：横中央
+    y:      canvas.height - 100, // 初期位置：下から100px
+    width:  44,
+    height: 52,
+    speed:  5   // 1フレームあたりの移動量（ピクセル）
+};
+
+// 連射制限：前回の発射から一定時間たたないと撃てない
+let lastShotTime = 0;
+const SHOT_INTERVAL = 200; // ミリ秒（200ms = 0.2秒）
+
+
+// ============================================================
+// 4. ビーム（弾）の管理
+// ============================================================
+// ビームはオブジェクトの配列で管理する
+// 発射するたびに追加、画面外に出たら削除
+const beams = [];
+
+function shootBeam() {
+    const now = Date.now();
+    if (now - lastShotTime < SHOT_INTERVAL) return; // 連射制限チェック
+    lastShotTime = now;
+
+    beams.push({
+        x:      player.x,
+        y:      player.y - player.height / 2 - 5, // 機体の先端から発射
+        width:  4,
+        height: 18,
+        speed:  12  // ビームの速度
+    });
+}
+
+
+// ============================================================
+// 5. キー入力の管理
+// ============================================================
+// キーが押されている間 keys[キー名] = true になる
+const keys = {};
+
+document.addEventListener('keydown', (e) => {
+    keys[e.key] = true;
+
+    // スペースキーでビーム発射
+    if (e.key === ' ') {
+        e.preventDefault(); // ページスクロールを防ぐ
+        shootBeam();
+    }
+
+    // 矢印キーのスクロールも防ぐ
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        e.preventDefault();
+    }
+});
+
+document.addEventListener('keyup', (e) => {
+    keys[e.key] = false;
+});
+
+
+// ============================================================
+// 6-A. 星の更新・描画
+// ============================================================
+
+// 星を下に流す（宇宙を飛んでいる演出）
+function updateStars() {
+    stars.forEach(star => {
+        star.y += star.speed;
+        // 画面下を出たら上に戻す
+        if (star.y > canvas.height) {
+            star.y = 0;
+            star.x = Math.random() * canvas.width;
+        }
+        // 明るさをランダムに揺らしてチカチカさせる
+        star.brightness += (Math.random() - 0.5) * 0.05;
+        star.brightness = Math.max(0.3, Math.min(1, star.brightness));
+    });
+}
+
+function drawStars() {
+    stars.forEach(star => {
+        ctx.fillStyle = `rgba(255, 255, 255, ${star.brightness})`;
+        ctx.beginPath();
+        ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+        ctx.fill();
+    });
+}
+
+
+// ============================================================
+// 6-B. プレイヤーの更新・描画
+// ============================================================
+
+function updatePlayer() {
+    // 左右上下の移動（画面端を超えないようにクランプ）
+    if (keys['ArrowLeft'])  player.x = Math.max(player.width / 2, player.x - player.speed);
+    if (keys['ArrowRight']) player.x = Math.min(canvas.width - player.width / 2, player.x + player.speed);
+    if (keys['ArrowUp'])    player.y = Math.max(player.height / 2, player.y - player.speed);
+    if (keys['ArrowDown'])  player.y = Math.min(canvas.height - player.height / 2, player.y + player.speed);
+}
+
+function drawPlayer() {
+    const { x, y, width, height } = player;
+
+    ctx.save(); // 描画状態を保存（他の描画に影響しないように）
+
+    // --- エンジン炎（ゆらぎ効果）---
+    const flameLen = 14 + Math.random() * 10;
+    const grad = ctx.createLinearGradient(x, y + height / 2, x, y + height / 2 + flameLen);
+    grad.addColorStop(0, 'rgba(255, 140, 0, 0.9)');
+    grad.addColorStop(1, 'rgba(255, 50, 0, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(x - 10, y + height / 2 - 4);
+    ctx.lineTo(x,      y + height / 2 + flameLen);
+    ctx.lineTo(x + 10, y + height / 2 - 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // --- 機体本体（シアン色のシップ）---
+    ctx.fillStyle = '#00e5ff';
+    ctx.beginPath();
+    ctx.moveTo(x,              y - height / 2);      // 先端（上）
+    ctx.lineTo(x + width / 2,  y + height / 2);      // 右下
+    ctx.lineTo(x + width / 4,  y + height / 4);      // 右くびれ
+    ctx.lineTo(x - width / 4,  y + height / 4);      // 左くびれ
+    ctx.lineTo(x - width / 2,  y + height / 2);      // 左下
+    ctx.closePath();
+    ctx.fill();
+
+    // 機体のエッジをやや明るく（輪郭）
+    ctx.strokeStyle = '#80f0ff';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // --- コックピット（暗い楕円）---
+    ctx.fillStyle = '#003344';
+    ctx.beginPath();
+    ctx.ellipse(x, y - height / 8, width / 5.5, height / 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // コックピットのハイライト
+    ctx.fillStyle = 'rgba(0, 200, 255, 0.3)';
+    ctx.beginPath();
+    ctx.ellipse(x - 2, y - height / 7, width / 10, height / 14, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // --- 左右ウイング装飾ライン ---
+    ctx.strokeStyle = 'rgba(0, 200, 255, 0.5)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x - width / 4, y + height / 6);
+    ctx.lineTo(x - width / 2 + 4, y + height / 2 - 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x + width / 4, y + height / 6);
+    ctx.lineTo(x + width / 2 - 4, y + height / 2 - 2);
+    ctx.stroke();
+
+    ctx.restore(); // 描画状態を元に戻す
+}
+
+
+// ============================================================
+// 6-C. ビームの更新・描画
+// ============================================================
+
+function updateBeams() {
+    // 後ろから削除するために逆順ループ
+    for (let i = beams.length - 1; i >= 0; i--) {
+        beams[i].y -= beams[i].speed; // 上に移動
+        if (beams[i].y < -30) {
+            beams.splice(i, 1); // 画面外に出たら配列から削除
+        }
+    }
+}
+
+function drawBeams() {
+    beams.forEach(beam => {
+        // グロー（発光）効果
+        ctx.save();
+        ctx.shadowBlur  = 14;
+        ctx.shadowColor = '#ffff00';
+
+        // ビーム本体（黄色い長方形）
+        ctx.fillStyle = '#ffff44';
+        ctx.fillRect(
+            beam.x - beam.width / 2,
+            beam.y - beam.height / 2,
+            beam.width,
+            beam.height
+        );
+
+        // 中心は白くして光の芯を表現
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(
+            beam.x - 1,
+            beam.y - beam.height / 2,
+            2,
+            beam.height
+        );
+
+        ctx.restore();
+    });
+}
+
+
+// ============================================================
+// 6-D. UI（画面上の情報表示）
+// ============================================================
+
+function drawUI() {
+    // タイトル
+    ctx.fillStyle = '#00e5ff';
+    ctx.font = 'bold 22px monospace';
+    ctx.fillText('SPACE RESCUE', 14, 34);
+
+    // 操作説明（画面下）
+    ctx.fillStyle = 'rgba(150, 200, 255, 0.6)';
+    ctx.font = '13px monospace';
+    ctx.fillText('← → ↑ ↓ : 移動    SPACE : ビーム発射', 12, canvas.height - 12);
+}
+
+
+// ============================================================
+// 7. ゲームループ
+// ============================================================
+// requestAnimationFrame により、毎秒60回この関数が呼ばれる
+// 「消す → 更新 → 描く」を繰り返すことでアニメーションになる
+
+function gameLoop() {
+    // --- 画面を毎フレームクリア ---
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // --- 背景（濃紺）---
+    ctx.fillStyle = '#00000e';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // --- 更新（位置を動かす）---
+    updateStars();
+    updatePlayer();
+    updateBeams();
+
+    // --- 描画（順番が奥→手前になるように）---
+    drawStars();   // 一番奥
+    drawBeams();   // ビーム
+    drawPlayer();  // プレイヤー（一番手前）
+    drawUI();      // UIは常に最前面
+
+    // --- 次のフレームをリクエスト ---
+    requestAnimationFrame(gameLoop);
+}
+
+// ゲーム開始！
+gameLoop();
