@@ -61,6 +61,13 @@ const SHOT_INTERVAL = 200; // ミリ秒（200ms = 0.2秒）
 let score = 0;
 const SCORE_PER_KILL = 100; // 敵1体あたりの得点
 
+// ライフ・ゲーム状態
+let lives = 3;
+let gameOver = false;
+// 接触後の無敵時間（連続ダメージ防止）
+let invincibleUntil = 0;
+const INVINCIBLE_DURATION = 1500; // 1.5秒間無敵
+
 
 // ============================================================
 // 4. ビーム（弾）の管理
@@ -503,8 +510,9 @@ function isHit(ax, ay, aw, ah, bx, by, bw, bh) {
 }
 
 function checkCollisions() {
-    // ビームと敵のすべての組み合わせをチェック
-    // 削除が絡むので逆順ループを使う
+    const now = Date.now();
+
+    // --- ビーム vs 敵 ---
     for (let bi = beams.length - 1; bi >= 0; bi--) {
         const b = beams[bi];
         for (let ei = enemies.length - 1; ei >= 0; ei--) {
@@ -516,6 +524,24 @@ function checkCollisions() {
                 enemies.splice(ei, 1);     // 敵を消す
                 beams.splice(bi, 1);       // ビームを消す
                 break; // このビームは消えたのでenemyループを抜ける
+            }
+        }
+    }
+
+    // --- プレイヤー vs 敵（無敵時間中はスキップ）---
+    if (now < invincibleUntil) return;
+
+    for (let ei = enemies.length - 1; ei >= 0; ei--) {
+        const e = enemies[ei];
+        if (isHit(player.x, player.y, player.width, player.height, e.x, e.y, e.width, e.height)) {
+            createExplosion(e.x, e.y); // 接触した敵の位置に爆発
+            enemies.splice(ei, 1);     // 敵を消す
+            lives--;                   // ライフを1減らす
+            invincibleUntil = now + INVINCIBLE_DURATION; // 無敵時間スタート
+
+            if (lives <= 0) {
+                lives    = 0;
+                gameOver = true;
             }
         }
     }
@@ -538,12 +564,46 @@ function drawUI() {
     ctx.fillText('SCORE', 14, 58);
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 20px monospace';
-    ctx.fillText(score.toLocaleString(), 14, 80); // カンマ区切りで表示
+    ctx.fillText(score.toLocaleString(), 14, 80);
+
+    // ライフ表示
+    ctx.fillStyle = 'rgba(150, 200, 255, 0.7)';
+    ctx.font = '13px monospace';
+    ctx.fillText('LIFE', 14, 108);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 20px monospace';
+    ctx.fillText('× ' + lives, 14, 130);
+
+    // 無敵時間中は機体を点滅させる（点滅表示の合図）
+    if (Date.now() < invincibleUntil && Math.floor(Date.now() / 100) % 2 === 0) {
+        ctx.fillStyle = 'rgba(255, 100, 100, 0.4)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
 
     // 操作説明（画面下）
     ctx.fillStyle = 'rgba(150, 200, 255, 0.6)';
     ctx.font = '13px monospace';
     ctx.fillText('← → ↑ ↓ : 移動    SPACE : ビーム発射', 12, canvas.height - 12);
+
+    // ゲームオーバー画面
+    if (gameOver) {
+        // 暗い半透明オーバーレイ
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // GAME OVER テキスト
+        ctx.fillStyle = '#ff3333';
+        ctx.font = 'bold 64px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('GAME OVER', canvas.width / 2, canvas.height / 2 - 20);
+
+        // 最終スコア
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '24px monospace';
+        ctx.fillText('SCORE  ' + score.toLocaleString(), canvas.width / 2, canvas.height / 2 + 36);
+
+        ctx.textAlign = 'left'; // 他の描画への影響をリセット
+    }
 }
 
 
@@ -563,12 +623,14 @@ function gameLoop() {
 
     // --- 更新（位置を動かす）---
     const now = Date.now();
-    updateStars();
-    updatePlayer();
-    updateBeams();
-    updateEnemies(now);   // 敵の出現・移動
-    checkCollisions();    // ビームと敵の当たり判定
-    updateExplosions();   // 爆発パーティクルの更新
+    updateStars(); // 星は常に流れ続ける
+    if (!gameOver) {
+        updatePlayer();
+        updateBeams();
+        updateEnemies(now);   // 敵の出現・移動
+        checkCollisions();    // 当たり判定
+        updateExplosions();   // 爆発パーティクルの更新
+    }
 
     // --- 描画（順番が奥→手前になるように）---
     drawStars();       // 一番奥
