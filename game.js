@@ -431,6 +431,93 @@ function drawEnemies() {
 
 
 // ============================================================
+// 6-F. 爆発エフェクト
+// ============================================================
+// 命中時に複数のパーティクル（小さな丸）を飛ばして爆発を表現する
+// 各パーティクルは広がりながらフェードアウトする
+const explosions = [];
+
+function createExplosion(x, y) {
+    const PARTICLE_COUNT = 12;
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+        const angle  = (Math.PI * 2 / PARTICLE_COUNT) * i + Math.random() * 0.3;
+        const speed  = 1.5 + Math.random() * 3;
+        // 色はオレンジ〜黄色〜白のどれかをランダムに
+        const colors = ['#ffffff', '#ffee66', '#ffaa22', '#ff6600', '#ff3300'];
+        explosions.push({
+            x,
+            y,
+            vx:     Math.cos(angle) * speed,  // X方向の速度
+            vy:     Math.sin(angle) * speed,  // Y方向の速度
+            radius: 2 + Math.random() * 3,    // 初期半径
+            life:   1.0,                      // 残り寿命（1.0 → 0.0）
+            decay:  0.04 + Math.random() * 0.03, // 寿命の減り方
+            color:  colors[Math.floor(Math.random() * colors.length)]
+        });
+    }
+}
+
+function updateExplosions() {
+    for (let i = explosions.length - 1; i >= 0; i--) {
+        const p = explosions[i];
+        p.x    += p.vx;
+        p.y    += p.vy;
+        p.life -= p.decay;
+        if (p.life <= 0) {
+            explosions.splice(i, 1); // 寿命が尽きたら削除
+        }
+    }
+}
+
+function drawExplosions() {
+    explosions.forEach(p => {
+        ctx.save();
+        ctx.globalAlpha = p.life; // 寿命に応じて透明になる
+        ctx.shadowBlur  = 8;
+        ctx.shadowColor = p.color;
+        ctx.fillStyle   = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius * p.life, 0, Math.PI * 2); // 縮みながら消える
+        ctx.fill();
+        ctx.restore();
+    });
+}
+
+
+// ============================================================
+// 6-G. 当たり判定（ビーム vs 敵）
+// ============================================================
+// 矩形同士の重なりチェック（AABB）
+// AとBの四角形が重なっているかどうかを返す
+function isHit(ax, ay, aw, ah, bx, by, bw, bh) {
+    return (
+        ax - aw / 2 < bx + bw / 2 &&
+        ax + aw / 2 > bx - bw / 2 &&
+        ay - ah / 2 < by + bh / 2 &&
+        ay + ah / 2 > by - bh / 2
+    );
+}
+
+function checkCollisions() {
+    // ビームと敵のすべての組み合わせをチェック
+    // 削除が絡むので逆順ループを使う
+    for (let bi = beams.length - 1; bi >= 0; bi--) {
+        const b = beams[bi];
+        for (let ei = enemies.length - 1; ei >= 0; ei--) {
+            const e = enemies[ei];
+            if (isHit(b.x, b.y, b.width, b.height, e.x, e.y, e.width, e.height)) {
+                // 命中！
+                createExplosion(e.x, e.y); // 敵の位置に爆発を生成
+                enemies.splice(ei, 1);     // 敵を消す
+                beams.splice(bi, 1);       // ビームを消す
+                break; // このビームは消えたのでenemyループを抜ける
+            }
+        }
+    }
+}
+
+
+// ============================================================
 // 6-E. UI（画面上の情報表示）
 // ============================================================
 
@@ -466,14 +553,17 @@ function gameLoop() {
     updateStars();
     updatePlayer();
     updateBeams();
-    updateEnemies(now); // 敵の出現・移動
+    updateEnemies(now);   // 敵の出現・移動
+    checkCollisions();    // ビームと敵の当たり判定
+    updateExplosions();   // 爆発パーティクルの更新
 
     // --- 描画（順番が奥→手前になるように）---
-    drawStars();    // 一番奥
-    drawBeams();    // ビーム
-    drawEnemies();  // 敵機
-    drawPlayer();   // プレイヤー（一番手前）
-    drawUI();       // UIは常に最前面
+    drawStars();       // 一番奥
+    drawBeams();       // ビーム
+    drawEnemies();     // 敵機
+    drawExplosions();  // 爆発エフェクト
+    drawPlayer();      // プレイヤー（一番手前）
+    drawUI();          // UIは常に最前面
 
     // --- 次のフレームをリクエスト ---
     requestAnimationFrame(gameLoop);
