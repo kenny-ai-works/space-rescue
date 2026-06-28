@@ -57,6 +57,10 @@ const player = {
 let lastShotTime = 0;
 const SHOT_INTERVAL = 200; // ミリ秒（200ms = 0.2秒）
 
+// スコア
+let score = 0;
+const SCORE_PER_KILL = 100; // 敵1体あたりの得点
+
 
 // ============================================================
 // 4. ビーム（弾）の管理
@@ -507,6 +511,7 @@ function checkCollisions() {
             const e = enemies[ei];
             if (isHit(b.x, b.y, b.width, b.height, e.x, e.y, e.width, e.height)) {
                 // 命中！
+                score += SCORE_PER_KILL;   // スコア加算
                 createExplosion(e.x, e.y); // 敵の位置に爆発を生成
                 enemies.splice(ei, 1);     // 敵を消す
                 beams.splice(bi, 1);       // ビームを消す
@@ -526,6 +531,14 @@ function drawUI() {
     ctx.fillStyle = '#00e5ff';
     ctx.font = 'bold 22px monospace';
     ctx.fillText('SPACE RESCUE', 14, 34);
+
+    // スコア表示
+    ctx.fillStyle = 'rgba(150, 200, 255, 0.7)';
+    ctx.font = '13px monospace';
+    ctx.fillText('SCORE', 14, 58);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 20px monospace';
+    ctx.fillText(score.toLocaleString(), 14, 80); // カンマ区切りで表示
 
     // 操作説明（画面下）
     ctx.fillStyle = 'rgba(150, 200, 255, 0.6)';
