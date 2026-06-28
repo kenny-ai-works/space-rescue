@@ -106,13 +106,19 @@ function spawnEnemy() {
     const w = 48;
     const h = 40;
     enemies.push({
-        x:      Math.random() * (canvas.width - w) + w / 2, // 左右ランダム
-        y:      -h,  // 画面上端の外からスタート
-        width:  w,
-        height: h,
-        speed:  1.2  // ゆっくり下へ移動
+        x:            Math.random() * (canvas.width - w) + w / 2,
+        y:            -h,
+        width:        w,
+        height:       h,
+        speed:        1.2,
+        lastShotTime: Date.now() + Math.random() * 1500 // 出現直後はバラバラに発射
     });
 }
+
+
+// 敵弾の配列・発射間隔
+const enemyBullets = [];
+const ENEMY_SHOT_INTERVAL = 2200; // 1機あたり2.2秒に1発
 
 
 // ============================================================
@@ -357,10 +363,23 @@ function updateEnemies(now) {
     }
 
     // 敵を下に移動させ、画面外に出たら削除
+    // 一定間隔で弾を発射する
     for (let i = enemies.length - 1; i >= 0; i--) {
         enemies[i].y += enemies[i].speed;
         if (enemies[i].y > canvas.height + 60) {
             enemies.splice(i, 1);
+            continue;
+        }
+        // 発射タイミングチェック（画面内に入ってから撃つ）
+        if (enemies[i].y > 0 && now - enemies[i].lastShotTime > ENEMY_SHOT_INTERVAL) {
+            enemyBullets.push({
+                x:     enemies[i].x,
+                y:     enemies[i].y + enemies[i].height / 2, // 機体の下端から発射
+                width: 6,
+                height: 12,
+                speed: 3
+            });
+            enemies[i].lastShotTime = now;
         }
     }
 }
@@ -438,6 +457,38 @@ function drawEnemy(e) {
 
 function drawEnemies() {
     enemies.forEach(e => drawEnemy(e));
+}
+
+
+// ============================================================
+// 6-D-2. 敵弾の更新・描画
+// ============================================================
+
+function updateEnemyBullets() {
+    for (let i = enemyBullets.length - 1; i >= 0; i--) {
+        enemyBullets[i].y += enemyBullets[i].speed; // 下へ移動
+        if (enemyBullets[i].y > canvas.height + 20) {
+            enemyBullets.splice(i, 1); // 画面外で削除
+        }
+    }
+}
+
+function drawEnemyBullets() {
+    enemyBullets.forEach(b => {
+        ctx.save();
+        ctx.shadowBlur  = 12;
+        ctx.shadowColor = '#ff4444';
+
+        // 弾本体（赤い楕円）
+        ctx.fillStyle = '#ff3333';
+        ctx.fillRect(b.x - b.width / 2, b.y - b.height / 2, b.width, b.height);
+
+        // 芯（明るい中心）
+        ctx.fillStyle = '#ffaaaa';
+        ctx.fillRect(b.x - 1.5, b.y - b.height / 2, 3, b.height);
+
+        ctx.restore();
+    });
 }
 
 
@@ -528,21 +579,29 @@ function checkCollisions() {
         }
     }
 
-    // --- プレイヤー vs 敵（無敵時間中はスキップ）---
+    // --- プレイヤー vs 敵・敵弾（無敵時間中はスキップ）---
     if (now < invincibleUntil) return;
 
+    // プレイヤー vs 敵機本体
     for (let ei = enemies.length - 1; ei >= 0; ei--) {
         const e = enemies[ei];
         if (isHit(player.x, player.y, player.width, player.height, e.x, e.y, e.width, e.height)) {
-            createExplosion(e.x, e.y); // 接触した敵の位置に爆発
-            enemies.splice(ei, 1);     // 敵を消す
-            lives--;                   // ライフを1減らす
-            invincibleUntil = now + INVINCIBLE_DURATION; // 無敵時間スタート
+            createExplosion(e.x, e.y);
+            enemies.splice(ei, 1);
+            lives--;
+            invincibleUntil = now + INVINCIBLE_DURATION;
+            if (lives <= 0) { lives = 0; gameOver = true; }
+        }
+    }
 
-            if (lives <= 0) {
-                lives    = 0;
-                gameOver = true;
-            }
+    // プレイヤー vs 敵弾
+    for (let bi = enemyBullets.length - 1; bi >= 0; bi--) {
+        const b = enemyBullets[bi];
+        if (isHit(player.x, player.y, player.width, player.height, b.x, b.y, b.width, b.height)) {
+            enemyBullets.splice(bi, 1); // 弾を消す
+            lives--;
+            invincibleUntil = now + INVINCIBLE_DURATION;
+            if (lives <= 0) { lives = 0; gameOver = true; }
         }
     }
 }
@@ -627,16 +686,18 @@ function gameLoop() {
     if (!gameOver) {
         updatePlayer();
         updateBeams();
-        updateEnemies(now);   // 敵の出現・移動
-        checkCollisions();    // 当たり判定
-        updateExplosions();   // 爆発パーティクルの更新
+        updateEnemies(now);      // 敵の出現・移動・発射
+        updateEnemyBullets();    // 敵弾の移動
+        checkCollisions();       // 当たり判定
+        updateExplosions();      // 爆発パーティクルの更新
     }
 
     // --- 描画（順番が奥→手前になるように）---
-    drawStars();       // 一番奥
-    drawBeams();       // ビーム
-    drawEnemies();     // 敵機
-    drawExplosions();  // 爆発エフェクト
+    drawStars();           // 一番奥
+    drawBeams();           // プレイヤービーム
+    drawEnemies();         // 敵機
+    drawEnemyBullets();    // 敵弾
+    drawExplosions();      // 爆発エフェクト
     drawPlayer();      // プレイヤー（一番手前）
     drawUI();          // UIは常に最前面
 
