@@ -68,6 +68,11 @@ let gameOver = false;
 let invincibleUntil = 0;
 const INVINCIBLE_DURATION = 1500; // 1.5秒間無敵
 
+// パワーレベル
+let powerLevel = 1;
+const MAX_POWER_LEVEL = 2;
+const ITEM_DROP_CHANCE = 0.35; // 敵撃破時に35%の確率でアイテムドロップ
+
 
 // ============================================================
 // 4. ビーム（弾）の管理
@@ -81,13 +86,16 @@ function shootBeam() {
     if (now - lastShotTime < SHOT_INTERVAL) return; // 連射制限チェック
     lastShotTime = now;
 
-    beams.push({
-        x:      player.x,
-        y:      player.y - player.height / 2 - 5, // 機体の先端から発射
-        width:  4,
-        height: 18,
-        speed:  12  // ビームの速度
-    });
+    const baseY  = player.y - player.height / 2 - 5;
+
+    if (powerLevel >= 2) {
+        // LEVEL 2: ツインビーム（左右2本）
+        beams.push({ x: player.x - 13, y: baseY, width: 4, height: 18, speed: 12 });
+        beams.push({ x: player.x + 13, y: baseY, width: 4, height: 18, speed: 12 });
+    } else {
+        // LEVEL 1: シングルビーム（従来）
+        beams.push({ x: player.x, y: baseY, width: 4, height: 18, speed: 12 });
+    }
 }
 
 
@@ -493,6 +501,94 @@ function drawEnemyBullets() {
 
 
 // ============================================================
+// 6-E-2. パワーアップアイテム
+// ============================================================
+const items = [];
+
+function updateItems() {
+    items.forEach(item => {
+        item.y    += item.speed;
+        item.pulse += 0.08; // 発光のゆらぎ用カウンタ
+    });
+    // 画面外に出たら削除
+    for (let i = items.length - 1; i >= 0; i--) {
+        if (items[i].y > canvas.height + 20) items.splice(i, 1);
+    }
+}
+
+function drawItems() {
+    items.forEach(item => {
+        const glow = Math.sin(item.pulse) * 0.25 + 0.75; // 0.5〜1.0でゆらぐ
+        ctx.save();
+        ctx.shadowBlur  = 18;
+        ctx.shadowColor = '#44aaff';
+
+        // 外側の光輪
+        ctx.globalAlpha = glow * 0.4;
+        ctx.fillStyle   = '#44aaff';
+        ctx.beginPath();
+        ctx.arc(item.x, item.y, item.radius * 1.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // アイテム本体（青い円）
+        ctx.globalAlpha = glow;
+        ctx.fillStyle   = '#2288ff';
+        ctx.beginPath();
+        ctx.arc(item.x, item.y, item.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 中心の白いコア
+        ctx.fillStyle = '#cce8ff';
+        ctx.beginPath();
+        ctx.arc(item.x, item.y, item.radius * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+    });
+}
+
+
+// ============================================================
+// 6-E-3. アイテム取得エフェクト
+// ============================================================
+const pickupEffects = [];
+
+function createPickupEffect(x, y) {
+    // 外に広がるリングを3重に生成してリッチに見せる
+    for (let i = 0; i < 3; i++) {
+        pickupEffects.push({
+            x, y,
+            radius: 5 + i * 6,
+            life:   1.0 - i * 0.15
+        });
+    }
+}
+
+function updatePickupEffects() {
+    for (let i = pickupEffects.length - 1; i >= 0; i--) {
+        pickupEffects[i].radius += 4;
+        pickupEffects[i].life   -= 0.06;
+        if (pickupEffects[i].life <= 0) pickupEffects.splice(i, 1);
+    }
+}
+
+function drawPickupEffects() {
+    pickupEffects.forEach(e => {
+        ctx.save();
+        ctx.globalAlpha  = e.life;
+        ctx.strokeStyle  = '#44aaff';
+        ctx.lineWidth    = 2;
+        ctx.shadowBlur   = 12;
+        ctx.shadowColor  = '#44aaff';
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+    });
+}
+
+
+// ============================================================
 // 6-F. 爆発エフェクト
 // ============================================================
 // 命中時に複数のパーティクル（小さな丸）を飛ばして爆発を表現する
@@ -570,12 +666,29 @@ function checkCollisions() {
             const e = enemies[ei];
             if (isHit(b.x, b.y, b.width, b.height, e.x, e.y, e.width, e.height)) {
                 // 命中！
-                score += SCORE_PER_KILL;   // スコア加算
-                createExplosion(e.x, e.y); // 敵の位置に爆発を生成
-                enemies.splice(ei, 1);     // 敵を消す
-                beams.splice(bi, 1);       // ビームを消す
-                break; // このビームは消えたのでenemyループを抜ける
+                score += SCORE_PER_KILL;
+                createExplosion(e.x, e.y);
+                // 一定確率でパワーアップアイテムをドロップ
+                if (Math.random() < ITEM_DROP_CHANCE) {
+                    items.push({ x: e.x, y: e.y, radius: 10, speed: 1.2, pulse: 0 });
+                }
+                enemies.splice(ei, 1);
+                beams.splice(bi, 1);
+                break;
             }
+        }
+    }
+
+    // --- プレイヤー vs アイテム（無敵中でも取得可能）---
+    for (let ii = items.length - 1; ii >= 0; ii--) {
+        const item = items[ii];
+        // 円形の距離チェックで取得判定
+        const dx = player.x - item.x;
+        const dy = player.y - item.y;
+        if (Math.sqrt(dx * dx + dy * dy) < player.width / 2 + item.radius) {
+            items.splice(ii, 1);
+            if (powerLevel < MAX_POWER_LEVEL) powerLevel++;
+            createPickupEffect(player.x, player.y);
         }
     }
 
@@ -633,6 +746,15 @@ function drawUI() {
     ctx.font = 'bold 20px monospace';
     ctx.fillText('× ' + lives, 14, 130);
 
+    // パワーレベル表示
+    ctx.fillStyle = 'rgba(150, 200, 255, 0.7)';
+    ctx.font = '13px monospace';
+    ctx.fillText('POWER LEVEL', 14, 158);
+    // レベル2になったら青く光らせて強調
+    ctx.fillStyle = powerLevel >= 2 ? '#44aaff' : '#ffffff';
+    ctx.font = 'bold 20px monospace';
+    ctx.fillText(powerLevel, 14, 180);
+
     // 無敵時間中は機体を点滅させる（点滅表示の合図）
     if (Date.now() < invincibleUntil && Math.floor(Date.now() / 100) % 2 === 0) {
         ctx.fillStyle = 'rgba(255, 100, 100, 0.4)';
@@ -688,18 +810,22 @@ function gameLoop() {
         updateBeams();
         updateEnemies(now);      // 敵の出現・移動・発射
         updateEnemyBullets();    // 敵弾の移動
+        updateItems();           // アイテムの移動
         checkCollisions();       // 当たり判定
         updateExplosions();      // 爆発パーティクルの更新
+        updatePickupEffects();   // 取得エフェクトの更新
     }
 
     // --- 描画（順番が奥→手前になるように）---
     drawStars();           // 一番奥
+    drawItems();           // アイテム
     drawBeams();           // プレイヤービーム
     drawEnemies();         // 敵機
     drawEnemyBullets();    // 敵弾
     drawExplosions();      // 爆発エフェクト
-    drawPlayer();      // プレイヤー（一番手前）
-    drawUI();          // UIは常に最前面
+    drawPickupEffects();   // 取得エフェクト
+    drawPlayer();          // プレイヤー（一番手前）
+    drawUI();              // UIは常に最前面
 
     // --- 次のフレームをリクエスト ---
     requestAnimationFrame(gameLoop);
