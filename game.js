@@ -670,31 +670,54 @@ function drawExplosions() {
 }
 
 
+// ボス弾の配列・発射間隔
+const bossBullets = [];
+const BOSS_SHOT_INTERVAL = 2000; // 2秒に1発
+
+
 // ============================================================
 // 6-H. ボス（仮実装）
 // ============================================================
 
 function spawnBoss() {
     boss = {
-        x:       canvas.width / 2,
-        y:       -110,
-        width:   160,
-        height:  100,
-        speed:   0.5,
-        targetY: 130,
-        arrived: false,
-        hp:      30,    // ボスHP
-        maxHp:   30     // HP表示バー計算用
+        x:            canvas.width / 2,
+        y:            -110,
+        width:        160,
+        height:       100,
+        speed:        0.5,
+        targetY:      130,
+        arrived:      false,
+        hp:           30,
+        maxHp:        30,
+        lastShotTime: Date.now() + 2000 // 出現から2秒後に初弾
     };
 }
 
 function updateBoss() {
     if (!boss) return;
+
+    // 所定位置まで降りてくる
     if (!boss.arrived) {
         boss.y += boss.speed;
         if (boss.y >= boss.targetY) {
             boss.y       = boss.targetY;
             boss.arrived = true;
+        }
+    }
+
+    // 到着後、一定間隔で弾を発射
+    if (boss.arrived) {
+        const now = Date.now();
+        if (now - boss.lastShotTime >= BOSS_SHOT_INTERVAL) {
+            bossBullets.push({
+                x:      boss.x,
+                y:      boss.y + boss.height / 2, // ボスの下端から発射
+                width:  10,
+                height: 20,
+                speed:  2.5
+            });
+            boss.lastShotTime = now;
         }
     }
 }
@@ -791,6 +814,38 @@ function drawBossWarning(now) {
 
 
 // ============================================================
+// 6-J. ボス弾の更新・描画
+// ============================================================
+
+function updateBossBullets() {
+    for (let i = bossBullets.length - 1; i >= 0; i--) {
+        bossBullets[i].y += bossBullets[i].speed;
+        if (bossBullets[i].y > canvas.height + 30) {
+            bossBullets.splice(i, 1); // 画面外で削除
+        }
+    }
+}
+
+function drawBossBullets() {
+    bossBullets.forEach(b => {
+        ctx.save();
+        ctx.shadowBlur  = 16;
+        ctx.shadowColor = '#ff0000';
+
+        // 弾本体（濃い赤）
+        ctx.fillStyle = '#cc0000';
+        ctx.fillRect(b.x - b.width / 2, b.y - b.height / 2, b.width, b.height);
+
+        // 中心の明るいコア
+        ctx.fillStyle = '#ff8888';
+        ctx.fillRect(b.x - 2.5, b.y - b.height / 2, 5, b.height);
+
+        ctx.restore();
+    });
+}
+
+
+// ============================================================
 // 6-G. 当たり判定（ビーム vs 敵）
 // ============================================================
 // 矩形同士の重なりチェック（AABB）
@@ -848,12 +903,13 @@ function checkCollisions() {
                 createExplosion(b.x, b.y); // 命中点に小さな爆発
                 if (boss.hp <= 0) {
                     createBigExplosion(boss.x, boss.y, boss.width, boss.height);
-                    boss             = null;          // ボスを即座に消す
-                    bossDefeated     = true;          // 撃破フラグON
-                    bossDefeatedTime = Date.now();    // 遅延タイマー開始
-                    // 残存する敵・弾を消去
+                    boss             = null;
+                    bossDefeated     = true;
+                    bossDefeatedTime = Date.now();
+                    // 残存する敵・弾をすべて消去
                     enemies.length      = 0;
                     enemyBullets.length = 0;
+                    bossBullets.length  = 0; // ボス弾も消す
                 }
                 break; // 1本のビームで1ダメージ
             }
@@ -888,11 +944,22 @@ function checkCollisions() {
         }
     }
 
-    // プレイヤー vs 敵弾
+    // プレイヤー vs 雑魚敵弾
     for (let bi = enemyBullets.length - 1; bi >= 0; bi--) {
         const b = enemyBullets[bi];
         if (isHit(player.x, player.y, player.width, player.height, b.x, b.y, b.width, b.height)) {
-            enemyBullets.splice(bi, 1); // 弾を消す
+            enemyBullets.splice(bi, 1);
+            lives--;
+            invincibleUntil = now + INVINCIBLE_DURATION;
+            if (lives <= 0) { lives = 0; gameOver = true; }
+        }
+    }
+
+    // プレイヤー vs ボス弾
+    for (let bi = bossBullets.length - 1; bi >= 0; bi--) {
+        const b = bossBullets[bi];
+        if (isHit(player.x, player.y, player.width, player.height, b.x, b.y, b.width, b.height)) {
+            bossBullets.splice(bi, 1);
             lives--;
             invincibleUntil = now + INVINCIBLE_DURATION;
             if (lives <= 0) { lives = 0; gameOver = true; }
@@ -1063,7 +1130,8 @@ function gameLoop() {
             updateBeams();
             updateEnemies(now);      // 敵の出現・移動・発射（stageのみ）
             updateEnemyBullets();    // 敵弾の移動
-            updateBoss();            // ボスの移動
+            updateBoss();            // ボスの移動・発射
+            updateBossBullets();     // ボス弾の移動
             updateItems();           // アイテムの移動
             checkCollisions();       // 当たり判定
             updatePickupEffects();
@@ -1086,6 +1154,7 @@ function gameLoop() {
     drawEnemies();         // 敵機
     drawEnemyBullets();    // 敵弾
     drawBoss();            // ボス
+    drawBossBullets();     // ボス弾
     drawExplosions();      // 爆発エフェクト
     drawPickupEffects();   // 取得エフェクト
     drawPlayer();          // プレイヤー（一番手前）
