@@ -71,7 +71,7 @@ const INVINCIBLE_DURATION = 1500; // 1.5秒間無敵
 // パワーレベル
 let powerLevel = 1;
 const MAX_POWER_LEVEL = 2;
-const ITEM_DROP_CHANCE = 0.35; // 敵撃破時に35%の確率でアイテムドロップ
+const ITEM_DROP_CHANCE = 0.20; // 敵撃破時に20%の確率でアイテムドロップ
 
 // ゲームフェーズ管理
 // 'stage'       → 通常の雑魚戦
@@ -902,6 +902,7 @@ function checkCollisions() {
                 boss.hp--;
                 createExplosion(b.x, b.y); // 命中点に小さな爆発
                 if (boss.hp <= 0) {
+                    score           += 2000; // ボス撃破ボーナス
                     createBigExplosion(boss.x, boss.y, boss.width, boss.height);
                     boss             = null;
                     bossDefeated     = true;
@@ -924,6 +925,7 @@ function checkCollisions() {
         const dy = player.y - item.y;
         if (Math.sqrt(dx * dx + dy * dy) < player.width / 2 + item.radius) {
             items.splice(ii, 1);
+            score += 300; // アイテム取得ボーナス
             if (powerLevel < MAX_POWER_LEVEL) powerLevel++;
             createPickupEffect(player.x, player.y);
         }
