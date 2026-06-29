@@ -253,11 +253,6 @@ function drawPlayer() {
     ctx.closePath();
     ctx.fill();
 
-    // 炎のグロー
-    ctx.shadowBlur = 18;
-    ctx.shadowColor = '#4488ff';
-    ctx.shadowBlur = 0;
-
     // --- 機体本体（白ベース）---
     // メインボディ
     const bodyGrad = ctx.createLinearGradient(x - width / 2, y, x + width / 2, y);
@@ -1077,6 +1072,13 @@ function gameLoop() {
         updateExplosions();
     }
 
+    // --- 描画前にコンテキスト状態を明示リセット ---
+    // 前フレームの shadowBlur / globalAlpha 等の残留を防ぐ
+    ctx.shadowBlur  = 0;
+    ctx.shadowColor = 'transparent';
+    ctx.globalAlpha = 1;
+    ctx.textAlign   = 'left';
+
     // --- 描画（順番が奥→手前になるように）---
     drawStars();           // 一番奥
     drawItems();           // アイテム
@@ -1097,4 +1099,8 @@ function gameLoop() {
 }
 
 // ゲーム開始！
+// 最初のフレームが描かれる前に canvas を黒で塗りつぶし
+// （ページ読み込み直後の一瞬の素のキャンバスを隠す）
+ctx.fillStyle = '#00000e';
+ctx.fillRect(0, 0, canvas.width, canvas.height);
 gameLoop();
