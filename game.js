@@ -91,6 +91,11 @@ let boss = null;
 // ステージクリアフラグ
 let stageClear = false;
 
+// ボス撃破→STAGE CLEAR までの遅延
+let bossDefeated     = false; // ボスを倒したか
+let bossDefeatedTime = 0;     // 倒した瞬間の時刻
+const STAGE_CLEAR_DELAY = 1800; // 爆発を見せる時間（ミリ秒）
+
 
 // ============================================================
 // 4. ビーム（弾）の管理
@@ -848,8 +853,9 @@ function checkCollisions() {
                 createExplosion(b.x, b.y); // 命中点に小さな爆発
                 if (boss.hp <= 0) {
                     createBigExplosion(boss.x, boss.y, boss.width, boss.height);
-                    boss       = null;
-                    stageClear = true;
+                    boss             = null;          // ボスを即座に消す
+                    bossDefeated     = true;          // 撃破フラグON
+                    bossDefeatedTime = Date.now();    // 遅延タイマー開始
                     // 残存する敵・弾を消去
                     enemies.length      = 0;
                     enemyBullets.length = 0;
@@ -1046,6 +1052,11 @@ function gameLoop() {
     const now = Date.now();
     updateStars(); // 星は常に流れ続ける
     if (!gameOver) {
+        // ボス撃破から一定時間後にSTAGE CLEARへ移行
+        if (bossDefeated && !stageClear && now - bossDefeatedTime >= STAGE_CLEAR_DELAY) {
+            stageClear = true;
+        }
+
         if (!stageClear) {
             // --- フェーズ遷移チェック ---
             if (gamePhase === 'bossWarning' && now - bossWarningStartTime >= BOSS_WARNING_DURATION) {
