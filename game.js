@@ -88,6 +88,9 @@ const BOSS_WARNING_DURATION = 2000; // WARNING表示時間（ミリ秒）
 // ボスオブジェクト（null = 未出現）
 let boss = null;
 
+// ステージクリアフラグ
+let stageClear = false;
+
 
 // ============================================================
 // 4. ビーム（弾）の管理
@@ -643,6 +646,15 @@ function updateExplosions() {
     }
 }
 
+// ボス撃破時の大爆発（複数の爆発を一気に生成）
+function createBigExplosion(x, y, w, h) {
+    for (let i = 0; i < 14; i++) {
+        const ex = x + (Math.random() - 0.5) * w * 1.2;
+        const ey = y + (Math.random() - 0.5) * h * 1.2;
+        createExplosion(ex, ey);
+    }
+}
+
 function drawExplosions() {
     explosions.forEach(p => {
         ctx.save();
@@ -665,12 +677,14 @@ function drawExplosions() {
 function spawnBoss() {
     boss = {
         x:       canvas.width / 2,
-        y:       -110,          // 画面上端の外からスタート
+        y:       -110,
         width:   160,
         height:  100,
         speed:   0.5,
-        targetY: 130,           // この位置まで降りてきて停止
-        arrived: false          // targetYに到達したか
+        targetY: 130,
+        arrived: false,
+        hp:      30,    // ボスHP
+        maxHp:   30     // HP表示バー計算用
     };
 }
 
@@ -824,6 +838,27 @@ function checkCollisions() {
         }
     }
 
+    // --- ビーム vs ボス ---
+    if (boss && gamePhase === 'boss') {
+        for (let bi = beams.length - 1; bi >= 0; bi--) {
+            const b = beams[bi];
+            if (isHit(b.x, b.y, b.width, b.height, boss.x, boss.y, boss.width, boss.height)) {
+                beams.splice(bi, 1); // ビームを消す
+                boss.hp--;
+                createExplosion(b.x, b.y); // 命中点に小さな爆発
+                if (boss.hp <= 0) {
+                    createBigExplosion(boss.x, boss.y, boss.width, boss.height);
+                    boss       = null;
+                    stageClear = true;
+                    // 残存する敵・弾を消去
+                    enemies.length      = 0;
+                    enemyBullets.length = 0;
+                }
+                break; // 1本のビームで1ダメージ
+            }
+        }
+    }
+
     // --- プレイヤー vs アイテム（無敵中でも取得可能）---
     for (let ii = items.length - 1; ii >= 0; ii--) {
         const item = items[ii];
@@ -916,10 +951,60 @@ function drawUI() {
     ctx.fillText('1', canvas.width - 14, 62);
     ctx.textAlign = 'left';
 
+    // BOSS HP バー（ボス戦中のみ表示）
+    if (boss && gamePhase === 'boss') {
+        const barW   = 300;
+        const barH   = 16;
+        const barX   = canvas.width / 2 - barW / 2;
+        const barY   = 14;
+        const ratio  = Math.max(0, boss.hp / boss.maxHp);
+
+        ctx.fillStyle = 'rgba(150, 200, 255, 0.7)';
+        ctx.font      = '13px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('BOSS HP', canvas.width / 2, barY - 2);
+        ctx.textAlign = 'left';
+
+        // バー背景
+        ctx.fillStyle = '#222233';
+        ctx.fillRect(barX, barY + 4, barW, barH);
+
+        // HP残量（赤 → 黄 → 緑のグラデーション）
+        const hpColor = ratio > 0.5 ? '#44ff44' : ratio > 0.25 ? '#ffcc00' : '#ff3333';
+        ctx.fillStyle = hpColor;
+        ctx.fillRect(barX, barY + 4, barW * ratio, barH);
+
+        // バー枠
+        ctx.strokeStyle = 'rgba(200, 220, 255, 0.5)';
+        ctx.lineWidth   = 1;
+        ctx.strokeRect(barX, barY + 4, barW, barH);
+    }
+
     // 操作説明（画面下）
     ctx.fillStyle = 'rgba(150, 200, 255, 0.6)';
     ctx.font = '13px monospace';
     ctx.fillText('← → ↑ ↓ : 移動    SPACE : ビーム発射', 12, canvas.height - 12);
+
+    // STAGE CLEAR 画面
+    if (stageClear) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.save();
+        ctx.shadowBlur  = 30;
+        ctx.shadowColor = '#44aaff';
+        ctx.fillStyle   = '#44ccff';
+        ctx.font        = 'bold 60px monospace';
+        ctx.textAlign   = 'center';
+        ctx.fillText('STAGE CLEAR', canvas.width / 2, canvas.height / 2 - 20);
+        ctx.restore();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font      = '24px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('SCORE  ' + score.toLocaleString(), canvas.width / 2, canvas.height / 2 + 36);
+        ctx.textAlign = 'left';
+    }
 
     // ゲームオーバー画面
     if (gameOver) {
@@ -961,21 +1046,24 @@ function gameLoop() {
     const now = Date.now();
     updateStars(); // 星は常に流れ続ける
     if (!gameOver) {
-        // --- フェーズ遷移チェック ---
-        if (gamePhase === 'bossWarning' && now - bossWarningStartTime >= BOSS_WARNING_DURATION) {
-            spawnBoss();
-            gamePhase = 'boss';
-        }
+        if (!stageClear) {
+            // --- フェーズ遷移チェック ---
+            if (gamePhase === 'bossWarning' && now - bossWarningStartTime >= BOSS_WARNING_DURATION) {
+                spawnBoss();
+                gamePhase = 'boss';
+            }
 
-        updatePlayer();
-        updateBeams();
-        updateEnemies(now);      // 敵の出現・移動・発射（stageのみ）
-        updateEnemyBullets();    // 敵弾の移動
-        updateBoss();            // ボスの移動
-        updateItems();           // アイテムの移動
-        checkCollisions();       // 当たり判定
-        updateExplosions();      // 爆発パーティクルの更新
-        updatePickupEffects();   // 取得エフェクトの更新
+            updatePlayer();
+            updateBeams();
+            updateEnemies(now);      // 敵の出現・移動・発射（stageのみ）
+            updateEnemyBullets();    // 敵弾の移動
+            updateBoss();            // ボスの移動
+            updateItems();           // アイテムの移動
+            checkCollisions();       // 当たり判定
+            updatePickupEffects();
+        }
+        // 爆発はSTAGE CLEAR後も最後まで再生する
+        updateExplosions();
     }
 
     // --- 描画（順番が奥→手前になるように）---
