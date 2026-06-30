@@ -898,8 +898,9 @@ function checkCollisions() {
         }
     }
 
-    // --- ビーム vs ボス ---
+    // --- ビーム vs ボスコア ---
     // boss.arrived が true（定位置到着済み）のときだけ判定
+    // ビームはボス本体を貫通し、コアに命中した時だけダメージ
     if (boss && gamePhase === 'boss' && boss.arrived) {
         // コアの半径（描画は16px、判定は少し小さく14px）
         const CORE_RADIUS = 14;
@@ -907,24 +908,19 @@ function checkCollisions() {
         for (let bi = beams.length - 1; bi >= 0; bi--) {
             const b = beams[bi];
 
-            // ① ボス本体（AABB）に命中したかチェック
-            if (!isHit(b.x, b.y, b.width, b.height, boss.x, boss.y, boss.width, boss.height)) continue;
-
-            // 本体に当たったのでビームは消す
-            beams.splice(bi, 1);
-
-            // ② コア（円）に命中したかチェック（矩形 vs 円）
+            // コア（円）に命中したかチェック（矩形 vs 円）
             const bLeft   = b.x - b.width  / 2;
             const bRight  = b.x + b.width  / 2;
             const bTop    = b.y - b.height / 2;
             const bBottom = b.y + b.height / 2;
-            // ビーム矩形内でコア中心に最も近い点
+            // ビーム矩形内でコア中心に最も近い点を求める
             const nearX = Math.max(bLeft, Math.min(boss.x, bRight));
             const nearY = Math.max(bTop,  Math.min(boss.y, bBottom));
             const dist  = Math.sqrt((boss.x - nearX) ** 2 + (boss.y - nearY) ** 2);
 
             if (dist < CORE_RADIUS) {
-                // コアへの命中！ダメージ＋エフェクト
+                // コアへの命中！ビームを消してダメージ＋エフェクト
+                beams.splice(bi, 1);
                 boss.hp--;
                 createExplosion(b.x, b.y);
                 if (boss.hp <= 0) {
@@ -939,7 +935,7 @@ function checkCollisions() {
                 }
                 break;
             }
-            // ボス本体のみ命中（コア外）→ ビームは消えたがダメージなし
+            // コア外（ボス本体のみ）→ ビームはそのまま貫通、ダメージなし
         }
     }
 
