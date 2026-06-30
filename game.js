@@ -989,6 +989,15 @@ function checkCollisions() {
             if (lives <= 0) { lives = 0; gameOver = true; }
         }
     }
+
+    // プレイヤー vs ボス本体（戦闘開始後のみ）
+    if (boss && gamePhase === 'boss' && boss.arrived) {
+        if (isHit(player.x, player.y, player.width, player.height, boss.x, boss.y, boss.width, boss.height)) {
+            lives--;
+            invincibleUntil = now + INVINCIBLE_DURATION;
+            if (lives <= 0) { lives = 0; gameOver = true; }
+        }
+    }
 }
 
 
