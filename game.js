@@ -71,7 +71,7 @@ const INVINCIBLE_DURATION = 1500; // 1.5秒間無敵
 
 // パワーレベル
 let powerLevel = 1;
-const MAX_POWER_LEVEL = 2;
+const MAX_POWER_LEVEL = 3;
 const ITEM_DROP_CHANCE = 0.20; // 敵撃破時に20%の確率でアイテムドロップ
 
 // ゲームフェーズ管理
@@ -110,15 +110,24 @@ function shootBeam() {
     if (now - lastShotTime < SHOT_INTERVAL) return; // 連射制限チェック
     lastShotTime = now;
 
-    const baseY  = player.y - player.height / 2 - 5;
+    const baseY = player.y - player.height / 2 - 5;
+    const SPD   = 12;
 
-    if (powerLevel >= 2) {
+    if (powerLevel >= 3) {
+        // LEVEL 3: 3WAYレーザー（太い・青・貫通）
+        // 中央（真上）
+        beams.push({ x: player.x, y: baseY, width: 10, height: 26, speed: SPD, vx: 0, vy: -SPD, laser: true });
+        // 左斜め（約25度）
+        beams.push({ x: player.x, y: baseY, width: 8,  height: 22, speed: SPD, vx: -(SPD * 0.42), vy: -(SPD * 0.91), laser: true });
+        // 右斜め
+        beams.push({ x: player.x, y: baseY, width: 8,  height: 22, speed: SPD, vx:  (SPD * 0.42), vy: -(SPD * 0.91), laser: true });
+    } else if (powerLevel >= 2) {
         // LEVEL 2: ツインビーム（左右2本）
-        beams.push({ x: player.x - 13, y: baseY, width: 4, height: 18, speed: 12 });
-        beams.push({ x: player.x + 13, y: baseY, width: 4, height: 18, speed: 12 });
+        beams.push({ x: player.x - 13, y: baseY, width: 4, height: 18, speed: SPD, vx: 0, vy: -SPD });
+        beams.push({ x: player.x + 13, y: baseY, width: 4, height: 18, speed: SPD, vx: 0, vy: -SPD });
     } else {
-        // LEVEL 1: シングルビーム（従来）
-        beams.push({ x: player.x, y: baseY, width: 4, height: 18, speed: 12 });
+        // LEVEL 1: シングルビーム
+        beams.push({ x: player.x, y: baseY, width: 4, height: 18, speed: SPD, vx: 0, vy: -SPD });
     }
 }
 
@@ -349,39 +358,71 @@ function drawPlayer() {
 // ============================================================
 
 function updateBeams() {
-    // 後ろから削除するために逆順ループ
     for (let i = beams.length - 1; i >= 0; i--) {
-        beams[i].y -= beams[i].speed; // 上に移動
-        if (beams[i].y < -30) {
-            beams.splice(i, 1); // 画面外に出たら配列から削除
+        const b = beams[i];
+        b.x += b.vx || 0;
+        b.y += b.vy !== undefined ? b.vy : -b.speed;
+        // 画面外（上・左右）に出たら削除
+        if (b.y < -40 || b.x < -40 || b.x > canvas.width + 40) {
+            beams.splice(i, 1);
         }
     }
 }
 
 function drawBeams() {
     beams.forEach(beam => {
-        // グロー（発光）効果
         ctx.save();
-        ctx.shadowBlur  = 14;
-        ctx.shadowColor = '#ffff00';
 
-        // ビーム本体（黄色い長方形）
-        ctx.fillStyle = '#ffff44';
-        ctx.fillRect(
-            beam.x - beam.width / 2,
-            beam.y - beam.height / 2,
-            beam.width,
-            beam.height
-        );
+        if (beam.laser) {
+            // LEVEL 3 レーザー（青・太・発光強）
+            ctx.shadowBlur  = 28;
+            ctx.shadowColor = '#0088ff';
 
-        // 中心は白くして光の芯を表現
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(
-            beam.x - 1,
-            beam.y - beam.height / 2,
-            2,
-            beam.height
-        );
+            // 外側グロー
+            ctx.fillStyle = 'rgba(0, 140, 255, 0.5)';
+            ctx.fillRect(
+                beam.x - beam.width,
+                beam.y - beam.height / 2,
+                beam.width * 2,
+                beam.height
+            );
+            // 本体（青）
+            ctx.fillStyle = '#44aaff';
+            ctx.fillRect(
+                beam.x - beam.width / 2,
+                beam.y - beam.height / 2,
+                beam.width,
+                beam.height
+            );
+            // 芯（白）
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(
+                beam.x - 2,
+                beam.y - beam.height / 2,
+                4,
+                beam.height
+            );
+        } else {
+            // LEVEL 1 / 2 ビーム（黄色）
+            ctx.shadowBlur  = 14;
+            ctx.shadowColor = '#ffff00';
+
+            ctx.fillStyle = '#ffff44';
+            ctx.fillRect(
+                beam.x - beam.width / 2,
+                beam.y - beam.height / 2,
+                beam.width,
+                beam.height
+            );
+            // 芯（白）
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(
+                beam.x - 1,
+                beam.y - beam.height / 2,
+                2,
+                beam.height
+            );
+        }
 
         ctx.restore();
     });
@@ -876,17 +917,17 @@ function checkCollisions() {
     // --- ビーム vs 敵 ---
     for (let bi = beams.length - 1; bi >= 0; bi--) {
         const b = beams[bi];
+        let beamConsumed = false;
+
         for (let ei = enemies.length - 1; ei >= 0; ei--) {
             const e = enemies[ei];
             if (isHit(b.x, b.y, b.width, b.height, e.x, e.y, e.width, e.height)) {
-                // 命中！
                 score += SCORE_PER_KILL;
                 createExplosion(e.x, e.y);
                 if (Math.random() < ITEM_DROP_CHANCE) {
                     items.push({ x: e.x, y: e.y, radius: 10, speed: 1.2, pulse: 0 });
                 }
                 enemies.splice(ei, 1);
-                beams.splice(bi, 1);
 
                 // 撃破カウント加算（stageフェーズのみ）
                 if (gamePhase === 'stage') {
@@ -894,12 +935,18 @@ function checkCollisions() {
                     if (killCount >= BOSS_TRIGGER_KILLS) {
                         gamePhase            = 'bossWarning';
                         bossWarningStartTime = Date.now();
-                        // 残存する雑魚をすべて消去
                         enemies.length      = 0;
                         enemyBullets.length = 0;
                     }
                 }
-                break;
+
+                // LEVEL 3 レーザーは貫通（ビームを消さない）、それ以外は消す
+                if (!b.laser) {
+                    beams.splice(bi, 1);
+                    beamConsumed = true;
+                    break;
+                }
+                // レーザーはそのまま継続（次の敵にも当たれる）
             }
         }
     }
@@ -927,7 +974,8 @@ function checkCollisions() {
             if (dist < CORE_RADIUS) {
                 // コアへの命中！ビームを消してダメージ＋エフェクト
                 beams.splice(bi, 1);
-                boss.hp--;
+                // LEVEL 3 レーザーは2倍ダメージ
+                boss.hp -= b.laser ? 2 : 1;
                 createExplosion(b.x, b.y);
                 if (boss.hp <= 0) {
                     score           += 2000; // ボス撃破ボーナス
@@ -969,6 +1017,7 @@ function checkCollisions() {
             createExplosion(e.x, e.y);
             enemies.splice(ei, 1);
             lives--;
+            if (powerLevel > 1) powerLevel--;
             invincibleUntil = now + INVINCIBLE_DURATION;
             if (lives <= 0) { lives = 0; gameOver = true; }
         }
@@ -980,6 +1029,7 @@ function checkCollisions() {
         if (isHit(player.x, player.y, player.width, player.height, b.x, b.y, b.width, b.height)) {
             enemyBullets.splice(bi, 1);
             lives--;
+            if (powerLevel > 1) powerLevel--;
             invincibleUntil = now + INVINCIBLE_DURATION;
             if (lives <= 0) { lives = 0; gameOver = true; }
         }
@@ -991,6 +1041,7 @@ function checkCollisions() {
         if (isHit(player.x, player.y, player.width, player.height, b.x, b.y, b.width, b.height)) {
             bossBullets.splice(bi, 1);
             lives--;
+            if (powerLevel > 1) powerLevel--;
             invincibleUntil = now + INVINCIBLE_DURATION;
             if (lives <= 0) { lives = 0; gameOver = true; }
         }
@@ -1000,6 +1051,7 @@ function checkCollisions() {
     if (boss && gamePhase === 'boss' && boss.arrived) {
         if (bossBodyHit(player.x, player.y, player.width, player.height)) {
             lives--;
+            if (powerLevel > 1) powerLevel--;
             invincibleUntil = now + INVINCIBLE_DURATION;
             if (lives <= 0) { lives = 0; gameOver = true; }
         }
@@ -1058,10 +1110,20 @@ function drawUI() {
     ctx.fillStyle = 'rgba(150, 200, 255, 0.7)';
     ctx.font = '13px monospace';
     ctx.fillText('POWER LEVEL', 14, 158);
-    // レベル2になったら青く光らせて強調
-    ctx.fillStyle = powerLevel >= 2 ? '#44aaff' : '#ffffff';
-    ctx.font = 'bold 20px monospace';
-    ctx.fillText(powerLevel, 14, 180);
+    // LEVEL 3: 青く光らせて「3 MAX」表示、LEVEL 2: 水色、LEVEL 1: 白
+    if (powerLevel >= 3) {
+        ctx.save();
+        ctx.shadowBlur  = 14;
+        ctx.shadowColor = '#0088ff';
+        ctx.fillStyle   = '#44aaff';
+        ctx.font        = 'bold 20px monospace';
+        ctx.fillText('3  MAX', 14, 180);
+        ctx.restore();
+    } else {
+        ctx.fillStyle = powerLevel >= 2 ? '#44aaff' : '#ffffff';
+        ctx.font = 'bold 20px monospace';
+        ctx.fillText(powerLevel, 14, 180);
+    }
 
     // 無敵時間中は機体を点滅させる（点滅表示の合図）
     if (Date.now() < invincibleUntil && Math.floor(Date.now() / 100) % 2 === 0) {
