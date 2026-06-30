@@ -667,6 +667,8 @@ function drawPickupEffects() {
 const explosions = [];
 
 function createExplosion(x, y) {
+    // パーティクル過剰生成によるパフォーマンス低下を防ぐ上限
+    if (explosions.length > 300) return;
     const PARTICLE_COUNT = 12;
     for (let i = 0; i < PARTICLE_COUNT; i++) {
         const angle  = (Math.PI * 2 / PARTICLE_COUNT) * i + Math.random() * 0.3;
@@ -935,8 +937,12 @@ function checkCollisions() {
                     if (killCount >= BOSS_TRIGGER_KILLS) {
                         gamePhase            = 'bossWarning';
                         bossWarningStartTime = Date.now();
-                        enemies.length      = 0;
+                        enemies.length      = 0;   // 残存雑魚をすべて消去
                         enemyBullets.length = 0;
+                        // ★ 配列をクリアした後にループを継続すると
+                        //    enemies[ei] が undefined になりエラーになるため必ず break
+                        if (!b.laser) beams.splice(bi, 1);
+                        break; // 内側ループを抜ける（レーザー・通常ビーム共通）
                     }
                 }
 
@@ -1358,6 +1364,20 @@ function gameLoop() {
     // --- 次のフレームをリクエスト ---
     requestAnimationFrame(gameLoop);
 }
+
+// gameLoop のエラーキャッチラッパー
+// 予期しないエラーでゲームループが無音停止するのを防ぐ
+const _rawGameLoop = gameLoop;
+// eslint-disable-next-line no-global-assign
+gameLoop = function() {
+    try {
+        _rawGameLoop();
+    } catch (err) {
+        console.error('[SPACE RESCUE] gameLoop エラー:', err);
+        // エラー後もループを継続させてブラックスクリーンを回避
+        requestAnimationFrame(gameLoop);
+    }
+};
 
 // ゲーム開始！
 // 最初のフレームが描かれる前に canvas を黒で塗りつぶし
