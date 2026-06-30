@@ -899,27 +899,47 @@ function checkCollisions() {
     }
 
     // --- ビーム vs ボス ---
-    // boss.arrived が true（定位置到着済み）のときだけダメージ判定
+    // boss.arrived が true（定位置到着済み）のときだけ判定
     if (boss && gamePhase === 'boss' && boss.arrived) {
+        // コアの半径（描画は16px、判定は少し小さく14px）
+        const CORE_RADIUS = 14;
+
         for (let bi = beams.length - 1; bi >= 0; bi--) {
             const b = beams[bi];
-            if (isHit(b.x, b.y, b.width, b.height, boss.x, boss.y, boss.width, boss.height)) {
-                beams.splice(bi, 1); // ビームを消す
+
+            // ① ボス本体（AABB）に命中したかチェック
+            if (!isHit(b.x, b.y, b.width, b.height, boss.x, boss.y, boss.width, boss.height)) continue;
+
+            // 本体に当たったのでビームは消す
+            beams.splice(bi, 1);
+
+            // ② コア（円）に命中したかチェック（矩形 vs 円）
+            const bLeft   = b.x - b.width  / 2;
+            const bRight  = b.x + b.width  / 2;
+            const bTop    = b.y - b.height / 2;
+            const bBottom = b.y + b.height / 2;
+            // ビーム矩形内でコア中心に最も近い点
+            const nearX = Math.max(bLeft, Math.min(boss.x, bRight));
+            const nearY = Math.max(bTop,  Math.min(boss.y, bBottom));
+            const dist  = Math.sqrt((boss.x - nearX) ** 2 + (boss.y - nearY) ** 2);
+
+            if (dist < CORE_RADIUS) {
+                // コアへの命中！ダメージ＋エフェクト
                 boss.hp--;
-                createExplosion(b.x, b.y); // 命中点に小さな爆発
+                createExplosion(b.x, b.y);
                 if (boss.hp <= 0) {
                     score           += 2000; // ボス撃破ボーナス
                     createBigExplosion(boss.x, boss.y, boss.width, boss.height);
                     boss             = null;
                     bossDefeated     = true;
                     bossDefeatedTime = Date.now();
-                    // 残存する敵・弾をすべて消去
                     enemies.length      = 0;
                     enemyBullets.length = 0;
-                    bossBullets.length  = 0; // ボス弾も消す
+                    bossBullets.length  = 0;
                 }
-                break; // 1本のビームで1ダメージ
+                break;
             }
+            // ボス本体のみ命中（コア外）→ ビームは消えたがダメージなし
         }
     }
 
