@@ -990,14 +990,35 @@ function checkCollisions() {
         }
     }
 
-    // プレイヤー vs ボス本体（戦闘開始後のみ）
+    // プレイヤー vs ボス本体（戦闘開始後のみ・複数矩形判定）
     if (boss && gamePhase === 'boss' && boss.arrived) {
-        if (isHit(player.x, player.y, player.width, player.height, boss.x, boss.y, boss.width, boss.height)) {
+        if (bossBodyHit(player.x, player.y, player.width, player.height)) {
             lives--;
             invincibleUntil = now + INVINCIBLE_DURATION;
             if (lives <= 0) { lives = 0; gameOver = true; }
         }
     }
+}
+
+// ボス本体の複数矩形接触判定
+// ボスは五角形（下向き矢印型）のため、3つの矩形で形状を近似する
+//   ① 中央本体: 縦長（全高・幅2/3）
+//   ② 左ウイング: 横に張り出した左翼部分
+//   ③ 右ウイング: 右翼部分（左と対称）
+function bossBodyHit(px, py, pw, ph) {
+    if (!boss) return false;
+    const { x, y, width, height } = boss;
+
+    // ① 中央本体（x-53〜x+53、y-50〜y+50）
+    if (isHit(px, py, pw, ph, x, y, width * 2 / 3, height)) return true;
+
+    // ② 左ウイング（x-80〜x-53、y-37〜y-12 あたり）
+    if (isHit(px, py, pw, ph, x - width * 5 / 12, y - height / 4, width / 6, height / 4)) return true;
+
+    // ③ 右ウイング（左と対称）
+    if (isHit(px, py, pw, ph, x + width * 5 / 12, y - height / 4, width / 6, height / 4)) return true;
+
+    return false;
 }
 
 
