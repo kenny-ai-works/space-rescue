@@ -64,6 +64,7 @@ const SCORE_PER_KILL = 100; // 敵1体あたりの得点
 // ライフ・ゲーム状態
 let lives = 3;
 let gameOver = false;
+let paused = false; // 一時停止フラグ
 // 接触後の無敵時間（連続ダメージ防止）
 let invincibleUntil = 0;
 const INVINCIBLE_DURATION = 1500; // 1.5秒間無敵
@@ -175,6 +176,11 @@ document.addEventListener('keydown', (e) => {
     // Rキーでリスタート（GAME OVER または STAGE CLEAR 中のみ）
     if ((e.key === 'r' || e.key === 'R') && (gameOver || stageClear)) {
         restartGame();
+    }
+
+    // Pキーで一時停止・再開（プレイ中のみ有効）
+    if ((e.key === 'p' || e.key === 'P') && !gameOver && !stageClear) {
+        paused = !paused;
     }
 });
 
@@ -1168,6 +1174,7 @@ function restartGame() {
     lives            = 3;
     gameOver         = false;
     stageClear       = false;
+    paused           = false;
     powerLevel       = 1;
     invincibleUntil  = 0;
     lastShotTime     = 0;
@@ -1214,8 +1221,8 @@ function gameLoop() {
 
     // --- 更新（位置を動かす）---
     const now = Date.now();
-    updateStars(); // 星は常に流れ続ける
-    if (!gameOver) {
+    updateStars(); // 星は常に流れ続ける（ポーズ中も流れる）
+    if (!gameOver && !paused) {
         // ボス撃破から一定時間後にSTAGE CLEARへ移行
         if (bossDefeated && !stageClear && now - bossDefeatedTime >= STAGE_CLEAR_DELAY) {
             stageClear = true;
@@ -1264,6 +1271,27 @@ function gameLoop() {
 
     // BOSS WARNING は全要素の上に重ねて表示
     if (gamePhase === 'bossWarning') drawBossWarning(now);
+
+    // PAUSED オーバーレイ（最前面）
+    if (paused) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.save();
+        ctx.shadowBlur  = 24;
+        ctx.shadowColor = '#88ccff';
+        ctx.fillStyle   = '#aaddff';
+        ctx.font        = 'bold 56px monospace';
+        ctx.textAlign   = 'center';
+        ctx.fillText('PAUSED', canvas.width / 2, canvas.height / 2 - 16);
+        ctx.restore();
+
+        ctx.fillStyle = 'rgba(180, 220, 255, 0.75)';
+        ctx.font      = '18px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('Press P to Resume', canvas.width / 2, canvas.height / 2 + 34);
+        ctx.textAlign = 'left';
+    }
 
     // --- 次のフレームをリクエスト ---
     requestAnimationFrame(gameLoop);
