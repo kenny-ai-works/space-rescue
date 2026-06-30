@@ -171,6 +171,11 @@ document.addEventListener('keydown', (e) => {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
         e.preventDefault();
     }
+
+    // Rキーでリスタート（GAME OVER または STAGE CLEAR 中のみ）
+    if ((e.key === 'r' || e.key === 'R') && (gameOver || stageClear)) {
+        restartGame();
+    }
 });
 
 document.addEventListener('keyup', (e) => {
@@ -894,7 +899,8 @@ function checkCollisions() {
     }
 
     // --- ビーム vs ボス ---
-    if (boss && gamePhase === 'boss') {
+    // boss.arrived が true（定位置到着済み）のときだけダメージ判定
+    if (boss && gamePhase === 'boss' && boss.arrived) {
         for (let bi = beams.length - 1; bi >= 0; bi--) {
             const b = beams[bi];
             if (isHit(b.x, b.y, b.width, b.height, boss.x, boss.y, boss.width, boss.height)) {
@@ -1021,8 +1027,8 @@ function drawUI() {
     ctx.fillText('1', canvas.width - 14, 62);
     ctx.textAlign = 'left';
 
-    // BOSS HP バー（ボス戦中のみ表示）
-    if (boss && gamePhase === 'boss') {
+    // BOSS HP バー（ボスが定位置到着後のみ表示）
+    if (boss && gamePhase === 'boss' && boss.arrived) {
         const barW   = 300;
         const barH   = 16;
         const barX   = canvas.width / 2 - barW / 2;
@@ -1073,6 +1079,10 @@ function drawUI() {
         ctx.font      = '24px monospace';
         ctx.textAlign = 'center';
         ctx.fillText('SCORE  ' + score.toLocaleString(), canvas.width / 2, canvas.height / 2 + 36);
+
+        ctx.fillStyle = 'rgba(180, 220, 255, 0.75)';
+        ctx.font      = '16px monospace';
+        ctx.fillText('Press R to Restart', canvas.width / 2, canvas.height / 2 + 76);
         ctx.textAlign = 'left';
     }
 
@@ -1093,13 +1103,57 @@ function drawUI() {
         ctx.font = '24px monospace';
         ctx.fillText('SCORE  ' + score.toLocaleString(), canvas.width / 2, canvas.height / 2 + 36);
 
+        // リスタート案内
+        ctx.fillStyle = 'rgba(255, 180, 180, 0.85)';
+        ctx.font = '16px monospace';
+        ctx.fillText('Press R to Restart', canvas.width / 2, canvas.height / 2 + 76);
+
         ctx.textAlign = 'left'; // 他の描画への影響をリセット
     }
 }
 
 
 // ============================================================
-// 7. ゲームループ
+// 7. リスタート処理
+// ============================================================
+function restartGame() {
+    // --- スコア・状態リセット ---
+    score            = 0;
+    lives            = 3;
+    gameOver         = false;
+    stageClear       = false;
+    powerLevel       = 1;
+    invincibleUntil  = 0;
+    lastShotTime     = 0;
+
+    // --- フェーズ・ボス関連リセット ---
+    gamePhase            = 'stage';
+    killCount            = 0;
+    bossWarningStartTime = 0;
+    boss                 = null;
+    bossDefeated         = false;
+    bossDefeatedTime     = 0;
+
+    // --- 敵スポーンタイマーリセット ---
+    lastEnemySpawnTime = 0;
+
+    // --- プレイヤー位置リセット ---
+    player.x = canvas.width  / 2;
+    player.y = canvas.height - 100;
+
+    // --- すべての配列を空に ---
+    beams.length         = 0;
+    enemies.length       = 0;
+    enemyBullets.length  = 0;
+    bossBullets.length   = 0;
+    items.length         = 0;
+    explosions.length    = 0;
+    pickupEffects.length = 0;
+}
+
+
+// ============================================================
+// 8. ゲームループ
 // ============================================================
 // requestAnimationFrame により、毎秒60回この関数が呼ばれる
 // 「消す → 更新 → 描く」を繰り返すことでアニメーションになる
