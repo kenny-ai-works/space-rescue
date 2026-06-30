@@ -75,27 +75,43 @@ const MAX_POWER_LEVEL = 3;
 const ITEM_DROP_CHANCE = 0.20; // 敵撃破時に20%の確率でアイテムドロップ
 
 // ゲームフェーズ管理
-// 'stage'       → 通常の雑魚戦
-// 'bossWarning' → BOSS WARNING表示中（約2秒）
-// 'boss'        → ボス戦
+// 'stage'            → Wave 1 雑魚戦（20機撃破で中ボスへ）
+// 'midBossWarning'   → 中ボス登場WARNING（約2秒）
+// 'midBoss'          → 中ボス戦
+// 'stage2'           → Wave 2 雑魚戦（30機撃破で最終ボスへ）
+// 'bossWarning'      → 最終ボス登場WARNING（約2秒）
+// 'boss'             → 最終ボス戦
 let gamePhase = 'stage';
 
-// 撃破カウント・ボス出現トリガー
+// Wave 1 撃破カウント（20機 → 中ボス）
 let killCount = 0;
-const BOSS_TRIGGER_KILLS    = 20;   // 何機倒したらボス出現するか
-let bossWarningStartTime    = 0;
-const BOSS_WARNING_DURATION = 2000; // WARNING表示時間（ミリ秒）
+const BOSS_TRIGGER_KILLS    = 20;
 
-// ボスオブジェクト（null = 未出現）
+// Wave 2 撃破カウント（30機 → 最終ボス）
+let killCount2 = 0;
+const WAVE2_TRIGGER_KILLS   = 30;
+
+// WARNING 表示タイマー共通
+const BOSS_WARNING_DURATION    = 2000;
+let midBossWarningStartTime    = 0;
+let bossWarningStartTime       = 0;
+
+// 中ボスオブジェクト
+let midBoss = null;
+const midBossBullets = [];
+const MID_BOSS_HP            = 15;
+const MID_BOSS_SHOT_INTERVAL = 2000;
+
+// 最終ボスオブジェクト（null = 未出現）
 let boss = null;
 
 // ステージクリアフラグ
 let stageClear = false;
 
-// ボス撃破→STAGE CLEAR までの遅延
-let bossDefeated     = false; // ボスを倒したか
-let bossDefeatedTime = 0;     // 倒した瞬間の時刻
-const STAGE_CLEAR_DELAY = 1800; // 爆発を見せる時間（ミリ秒）
+// 最終ボス撃破→STAGE CLEAR までの遅延
+let bossDefeated     = false;
+let bossDefeatedTime = 0;
+const STAGE_CLEAR_DELAY = 1800;
 
 
 // ============================================================
@@ -434,9 +450,8 @@ function drawBeams() {
 // ============================================================
 
 function updateEnemies(now) {
-    // stageフェーズのみ新しい敵を出現させる
-    // bossWarning・boss中は出現停止
-    if (gamePhase === 'stage' && now - lastEnemySpawnTime > ENEMY_SPAWN_INTERVAL) {
+    // stage / stage2 フェーズのみ新しい敵を出現させる
+    if ((gamePhase === 'stage' || gamePhase === 'stage2') && now - lastEnemySpawnTime > ENEMY_SPAWN_INTERVAL) {
         spawnEnemy();
         lastEnemySpawnTime = now;
     }
@@ -831,10 +846,123 @@ function drawBoss() {
 
 
 // ============================================================
+// 6-H-2. 中ボス（Mid-Boss）関数群
+// ============================================================
+
+function spawnMidBoss() {
+    midBoss = {
+        x: canvas.width / 2, y: -90,
+        width: 110, height: 70,
+        speed: 0.9, targetY: 120,
+        arrived: false,
+        hp: MID_BOSS_HP, maxHp: MID_BOSS_HP,
+        lastShotTime: Date.now() + 2000
+    };
+}
+
+function updateMidBoss() {
+    if (!midBoss) return;
+
+    // 定位置まで降下
+    if (!midBoss.arrived) {
+        midBoss.y += midBoss.speed;
+        if (midBoss.y >= midBoss.targetY) {
+            midBoss.y       = midBoss.targetY;
+            midBoss.arrived = true;
+        }
+    }
+
+    // 到着後、3WAY弾を発射
+    if (midBoss.arrived) {
+        const now = Date.now();
+        if (now - midBoss.lastShotTime >= MID_BOSS_SHOT_INTERVAL) {
+            const base = { x: midBoss.x, y: midBoss.y + midBoss.height / 2, width: 8, height: 16, speed: 2.8 };
+            midBossBullets.push({ ...base, vx: -1.2 }); // 左斜め
+            midBossBullets.push({ ...base, vx:  0   }); // 真下
+            midBossBullets.push({ ...base, vx:  1.2 }); // 右斜め
+            midBoss.lastShotTime = now;
+        }
+    }
+}
+
+function drawMidBoss() {
+    if (!midBoss) return;
+    const { x, y, width, height } = midBoss;
+
+    ctx.save();
+
+    // 本体（六角形・ダークティール）
+    const grad = ctx.createLinearGradient(x, y - height / 2, x, y + height / 2);
+    grad.addColorStop(0, '#1a4a4a');
+    grad.addColorStop(1, '#0a2020');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(x - width / 4, y - height / 2); // 左上
+    ctx.lineTo(x + width / 4, y - height / 2); // 右上
+    ctx.lineTo(x + width / 2, y);              // 右中
+    ctx.lineTo(x + width / 4, y + height / 2); // 右下
+    ctx.lineTo(x - width / 4, y + height / 2); // 左下
+    ctx.lineTo(x - width / 2, y);              // 左中
+    ctx.closePath();
+    ctx.fill();
+
+    // 輪郭（シアン）
+    ctx.strokeStyle = '#00ccaa';
+    ctx.lineWidth   = 2;
+    ctx.stroke();
+
+    // 中央コア（シアン発光）
+    ctx.shadowBlur  = 18;
+    ctx.shadowColor = '#00ffcc';
+    ctx.fillStyle   = '#009977';
+    ctx.beginPath();
+    ctx.arc(x, y, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#aaffee';
+    ctx.beginPath();
+    ctx.arc(x, y, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.restore();
+}
+
+function updateMidBossBullets() {
+    for (let i = midBossBullets.length - 1; i >= 0; i--) {
+        const b = midBossBullets[i];
+        b.x += b.vx || 0;
+        b.y += b.speed;
+        if (b.y > canvas.height + 20 || b.x < -20 || b.x > canvas.width + 20) {
+            midBossBullets.splice(i, 1);
+        }
+    }
+}
+
+function drawMidBossBullets() {
+    midBossBullets.forEach(b => {
+        ctx.save();
+        ctx.shadowBlur  = 10;
+        ctx.shadowColor = '#00ffcc';
+        ctx.fillStyle   = '#00ccaa';
+        ctx.fillRect(b.x - b.width / 2, b.y - b.height / 2, b.width, b.height);
+        ctx.fillStyle = '#aaffee';
+        ctx.fillRect(b.x - 2, b.y - b.height / 2, 4, b.height);
+        ctx.restore();
+    });
+}
+
+
+// ============================================================
 // 6-I. BOSS WARNING 表示
 // ============================================================
 
 function drawBossWarning(now) {
+    // フェーズに応じてテキストと色を変える
+    const isFinal  = gamePhase === 'bossWarning';
+    const label    = isFinal ? 'FINAL BOSS WARNING' : 'BOSS WARNING';
+    const color    = isFinal ? '#ff2222' : '#00ddaa';
+    const halfSpan = isFinal ? 300 : 200;
+
     // 背景オーバーレイ
     ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -844,22 +972,18 @@ function drawBossWarning(now) {
         const cx = canvas.width / 2;
         const cy = canvas.height / 2;
 
-        // 赤いグロー
         ctx.save();
         ctx.shadowBlur  = 30;
-        ctx.shadowColor = '#ff0000';
-
-        // メインテキスト
-        ctx.fillStyle   = '#ff2222';
-        ctx.font        = 'bold 56px monospace';
+        ctx.shadowColor = color;
+        ctx.fillStyle   = color;
+        ctx.font        = isFinal ? 'bold 44px monospace' : 'bold 56px monospace';
         ctx.textAlign   = 'center';
-        ctx.fillText('BOSS WARNING', cx, cy);
+        ctx.fillText(label, cx, cy);
 
-        // 上下の装飾ライン
-        ctx.strokeStyle = '#ff2222';
+        ctx.strokeStyle = color;
         ctx.lineWidth   = 2;
-        ctx.beginPath(); ctx.moveTo(cx - 240, cy - 44); ctx.lineTo(cx + 240, cy - 44); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(cx - 240, cy + 16); ctx.lineTo(cx + 240, cy + 16); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx - halfSpan, cy - 44); ctx.lineTo(cx + halfSpan, cy - 44); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx - halfSpan, cy + 16); ctx.lineTo(cx + halfSpan, cy + 16); ctx.stroke();
 
         ctx.restore();
         ctx.textAlign = 'left';
@@ -931,18 +1055,28 @@ function checkCollisions() {
                 }
                 enemies.splice(ei, 1);
 
-                // 撃破カウント加算（stageフェーズのみ）
+                // 撃破カウント加算とフェーズ遷移
                 if (gamePhase === 'stage') {
                     killCount++;
                     if (killCount >= BOSS_TRIGGER_KILLS) {
+                        // Wave 1 完了 → 中ボスへ
+                        gamePhase               = 'midBossWarning';
+                        midBossWarningStartTime = Date.now();
+                        enemies.length      = 0;
+                        enemyBullets.length = 0;
+                        if (!b.laser) beams.splice(bi, 1);
+                        break;
+                    }
+                } else if (gamePhase === 'stage2') {
+                    killCount2++;
+                    if (killCount2 >= WAVE2_TRIGGER_KILLS) {
+                        // Wave 2 完了 → 最終ボスへ
                         gamePhase            = 'bossWarning';
                         bossWarningStartTime = Date.now();
-                        enemies.length      = 0;   // 残存雑魚をすべて消去
+                        enemies.length      = 0;
                         enemyBullets.length = 0;
-                        // ★ 配列をクリアした後にループを継続すると
-                        //    enemies[ei] が undefined になりエラーになるため必ず break
                         if (!b.laser) beams.splice(bi, 1);
-                        break; // 内側ループを抜ける（レーザー・通常ビーム共通）
+                        break;
                     }
                 }
 
@@ -996,6 +1130,28 @@ function checkCollisions() {
                 break;
             }
             // コア外（ボス本体のみ）→ ビームはそのまま貫通、ダメージなし
+        }
+    }
+
+    // --- ビーム vs 中ボス（到着後・全身が当たり判定）---
+    if (midBoss && gamePhase === 'midBoss' && midBoss.arrived) {
+        for (let bi = beams.length - 1; bi >= 0; bi--) {
+            const b = beams[bi];
+            if (isHit(b.x, b.y, b.width, b.height, midBoss.x, midBoss.y, midBoss.width, midBoss.height)) {
+                beams.splice(bi, 1);
+                midBoss.hp -= b.laser ? 2 : 1;
+                createExplosion(b.x, b.y);
+                if (midBoss.hp <= 0) {
+                    score += 1000;
+                    createBigExplosion(midBoss.x, midBoss.y, midBoss.width, midBoss.height);
+                    midBoss              = null;
+                    midBossBullets.length = 0;
+                    enemies.length       = 0;
+                    enemyBullets.length  = 0;
+                    gamePhase            = 'stage2';
+                }
+                break;
+            }
         }
     }
 
@@ -1056,6 +1212,28 @@ function checkCollisions() {
     // プレイヤー vs ボス本体（戦闘開始後のみ・複数矩形判定）
     if (boss && gamePhase === 'boss' && boss.arrived) {
         if (bossBodyHit(player.x, player.y, player.width, player.height)) {
+            lives--;
+            if (powerLevel > 1) powerLevel--;
+            invincibleUntil = now + INVINCIBLE_DURATION;
+            if (lives <= 0) { lives = 0; gameOver = true; }
+        }
+    }
+
+    // プレイヤー vs 中ボス本体
+    if (midBoss && gamePhase === 'midBoss' && midBoss.arrived) {
+        if (isHit(player.x, player.y, player.width, player.height, midBoss.x, midBoss.y, midBoss.width, midBoss.height)) {
+            lives--;
+            if (powerLevel > 1) powerLevel--;
+            invincibleUntil = now + INVINCIBLE_DURATION;
+            if (lives <= 0) { lives = 0; gameOver = true; }
+        }
+    }
+
+    // プレイヤー vs 中ボス弾
+    for (let bi = midBossBullets.length - 1; bi >= 0; bi--) {
+        const b = midBossBullets[bi];
+        if (isHit(player.x, player.y, player.width, player.height, b.x, b.y, b.width, b.height)) {
+            midBossBullets.splice(bi, 1);
             lives--;
             if (powerLevel > 1) powerLevel--;
             invincibleUntil = now + INVINCIBLE_DURATION;
@@ -1147,7 +1325,33 @@ function drawUI() {
     ctx.fillText('1', canvas.width - 14, 62);
     ctx.textAlign = 'left';
 
-    // BOSS HP バー（ボスが定位置到着後のみ表示）
+    // 中ボス HP バー
+    if (midBoss && gamePhase === 'midBoss' && midBoss.arrived) {
+        const barW  = 260;
+        const barH  = 14;
+        const barX  = canvas.width / 2 - barW / 2;
+        const barY  = 14;
+        const ratio = Math.max(0, midBoss.hp / midBoss.maxHp);
+
+        ctx.fillStyle = 'rgba(0, 220, 180, 0.8)';
+        ctx.font      = '13px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('MID BOSS HP', canvas.width / 2, barY - 2);
+        ctx.textAlign = 'left';
+
+        ctx.fillStyle = '#112222';
+        ctx.fillRect(barX, barY + 4, barW, barH);
+
+        const hpColor = ratio > 0.5 ? '#00ffcc' : ratio > 0.25 ? '#ffcc00' : '#ff3333';
+        ctx.fillStyle = hpColor;
+        ctx.fillRect(barX, barY + 4, barW * ratio, barH);
+
+        ctx.strokeStyle = 'rgba(0, 200, 160, 0.5)';
+        ctx.lineWidth   = 1;
+        ctx.strokeRect(barX, barY + 4, barW, barH);
+    }
+
+    // BOSS HP バー（最終ボスが定位置到着後のみ表示）
     if (boss && gamePhase === 'boss' && boss.arrived) {
         const barW   = 300;
         const barH   = 16;
@@ -1158,19 +1362,16 @@ function drawUI() {
         ctx.fillStyle = 'rgba(150, 200, 255, 0.7)';
         ctx.font      = '13px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText('BOSS HP', canvas.width / 2, barY - 2);
+        ctx.fillText('FINAL BOSS HP', canvas.width / 2, barY - 2);
         ctx.textAlign = 'left';
 
-        // バー背景
         ctx.fillStyle = '#222233';
         ctx.fillRect(barX, barY + 4, barW, barH);
 
-        // HP残量（赤 → 黄 → 緑のグラデーション）
         const hpColor = ratio > 0.5 ? '#44ff44' : ratio > 0.25 ? '#ffcc00' : '#ff3333';
         ctx.fillStyle = hpColor;
         ctx.fillRect(barX, barY + 4, barW * ratio, barH);
 
-        // バー枠
         ctx.strokeStyle = 'rgba(200, 220, 255, 0.5)';
         ctx.lineWidth   = 1;
         ctx.strokeRect(barX, barY + 4, barW, barH);
@@ -1248,12 +1449,15 @@ function restartGame() {
     lastShotTime     = 0;
 
     // --- フェーズ・ボス関連リセット ---
-    gamePhase            = 'stage';
-    killCount            = 0;
-    bossWarningStartTime = 0;
-    boss                 = null;
-    bossDefeated         = false;
-    bossDefeatedTime     = 0;
+    gamePhase               = 'stage';
+    killCount               = 0;
+    killCount2              = 0;
+    midBossWarningStartTime = 0;
+    bossWarningStartTime    = 0;
+    midBoss                 = null;
+    boss                    = null;
+    bossDefeated            = false;
+    bossDefeatedTime        = 0;
 
     // --- 敵スポーンタイマーリセット ---
     lastEnemySpawnTime = 0;
@@ -1263,13 +1467,14 @@ function restartGame() {
     player.y = canvas.height - 100;
 
     // --- すべての配列を空に ---
-    beams.length         = 0;
-    enemies.length       = 0;
-    enemyBullets.length  = 0;
-    bossBullets.length   = 0;
-    items.length         = 0;
-    explosions.length    = 0;
-    pickupEffects.length = 0;
+    beams.length          = 0;
+    enemies.length        = 0;
+    enemyBullets.length   = 0;
+    midBossBullets.length = 0;
+    bossBullets.length    = 0;
+    items.length          = 0;
+    explosions.length     = 0;
+    pickupEffects.length  = 0;
 }
 
 
@@ -1298,6 +1503,10 @@ function gameLoop() {
 
         if (!stageClear) {
             // --- フェーズ遷移チェック ---
+            if (gamePhase === 'midBossWarning' && now - midBossWarningStartTime >= BOSS_WARNING_DURATION) {
+                spawnMidBoss();
+                gamePhase = 'midBoss';
+            }
             if (gamePhase === 'bossWarning' && now - bossWarningStartTime >= BOSS_WARNING_DURATION) {
                 spawnBoss();
                 gamePhase = 'boss';
@@ -1305,12 +1514,14 @@ function gameLoop() {
 
             updatePlayer();
             updateBeams();
-            updateEnemies(now);      // 敵の出現・移動・発射（stageのみ）
-            updateEnemyBullets();    // 敵弾の移動
-            updateBoss();            // ボスの移動・発射
-            updateBossBullets();     // ボス弾の移動
-            updateItems();           // アイテムの移動
-            checkCollisions();       // 当たり判定
+            updateEnemies(now);       // 敵の出現・移動・発射（stage / stage2）
+            updateEnemyBullets();     // 敵弾の移動
+            updateMidBoss();          // 中ボスの移動・発射
+            updateMidBossBullets();   // 中ボス弾の移動
+            updateBoss();             // 最終ボスの移動・発射
+            updateBossBullets();      // 最終ボス弾の移動
+            updateItems();            // アイテムの移動
+            checkCollisions();        // 当たり判定
             updatePickupEffects();
         }
         // 爆発はSTAGE CLEAR後も最後まで再生する
@@ -1330,15 +1541,18 @@ function gameLoop() {
     drawBeams();           // プレイヤービーム
     drawEnemies();         // 敵機
     drawEnemyBullets();    // 敵弾
-    drawBoss();            // ボス
-    drawBossBullets();     // ボス弾
+    drawMidBoss();         // 中ボス
+    drawMidBossBullets();  // 中ボス弾
+    drawBoss();            // 最終ボス
+    drawBossBullets();     // 最終ボス弾
     drawExplosions();      // 爆発エフェクト
     drawPickupEffects();   // 取得エフェクト
     drawPlayer();          // プレイヤー（一番手前）
     drawUI();              // UIは常に最前面
 
-    // BOSS WARNING は全要素の上に重ねて表示
-    if (gamePhase === 'bossWarning') drawBossWarning(now);
+    // WARNING は全要素の上に重ねて表示
+    if (gamePhase === 'midBossWarning') drawBossWarning(now);
+    if (gamePhase === 'bossWarning')    drawBossWarning(now);
 
     // PAUSED オーバーレイ（最前面）
     if (paused) {
