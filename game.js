@@ -1621,7 +1621,7 @@ function drawBossBonus() {
     let label = null, amount = null, elapsed = 0, duration = 0;
 
     if (midBossDefeated) {
-        label    = 'MID BOSS BONUS';
+        label    = 'BONUS';
         amount   = '+1000';
         elapsed  = now - midBossDefeatedTime;
         duration = MID_BOSS_BONUS_DURATION;
