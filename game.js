@@ -80,7 +80,7 @@ const INVINCIBLE_DURATION = 1500; // 1.5秒間無敵
 
 // パワーレベル
 let powerLevel = 1;
-const MAX_POWER_LEVEL = 3;
+const MAX_POWER_LEVEL = 4;
 const ITEM_DROP_CHANCE = 0.20; // 敵撃破時に20%の確率でアイテムドロップ
 
 // ゲームフェーズ管理
@@ -164,6 +164,35 @@ function shootBeam() {
     }
 }
 
+// SPECIAL攻撃（LEVEL 4 専用・Xキー）
+// 5WAY 超太ビームを発射し、発動後 LEVEL 3 に戻す
+function shootSpecial() {
+    if (powerLevel < 4) return;  // LEVEL 4 以外は無効
+
+    const baseY = player.y - player.height / 2 - 5;
+    const SPD   = 13;
+
+    // 5方向: 中央 / ±22° / ±44°
+    const angles = [
+        { vx: 0,                  vy: -SPD              },  // 中央
+        { vx:  SPD * 0.375,       vy: -SPD * 0.927      },  // 右22°
+        { vx: -SPD * 0.375,       vy: -SPD * 0.927      },  // 左22°
+        { vx:  SPD * 0.695,       vy: -SPD * 0.719      },  // 右44°
+        { vx: -SPD * 0.695,       vy: -SPD * 0.719      },  // 左44°
+    ];
+    angles.forEach(({ vx, vy }) => {
+        beams.push({
+            x: player.x, y: baseY,
+            width: 20, height: 46,
+            speed: SPD, vx, vy,
+            laser: false, special: true
+        });
+    });
+
+    // 発動後 LEVEL 3 に降格
+    powerLevel = 3;
+}
+
 
 // ============================================================
 // 4-B. 敵機の管理
@@ -226,6 +255,11 @@ document.addEventListener('keydown', (e) => {
     if (e.key === ' ') {
         e.preventDefault(); // ページスクロールを防ぐ
         shootBeam();
+    }
+
+    // Xキー：SPECIAL攻撃（LEVEL 4・プレイ中のみ）
+    if ((e.key === 'x' || e.key === 'X') && gameState === 'playing' && !gameOver && !stageClear && !paused) {
+        shootSpecial();
     }
 
     // 矢印キーのスクロールも防ぐ
@@ -420,6 +454,48 @@ function drawPlayer() {
     ctx.stroke();
     ctx.restore();
 
+    // --- LEVEL 4: 青いエネルギーリング ---
+    if (powerLevel >= 4) {
+        const t  = Date.now() * 0.004;
+        const r1 = 40 + Math.sin(t)       * 4;   // 外リング（脈動）
+        const r2 = 28 + Math.sin(t + 1.5) * 3;   // 内リング（逆位相気味）
+        const a1 = 0.55 + Math.sin(t)       * 0.25;
+        const a2 = 0.40 + Math.sin(t + 1.5) * 0.20;
+
+        ctx.save();
+        // 外リング
+        ctx.shadowBlur  = 22;
+        ctx.shadowColor = '#00ddff';
+        ctx.strokeStyle = `rgba(0, 210, 255, ${a1})`;
+        ctx.lineWidth   = 2.5;
+        ctx.beginPath();
+        ctx.arc(x, y, r1, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 内リング
+        ctx.shadowBlur  = 14;
+        ctx.shadowColor = '#44eeff';
+        ctx.strokeStyle = `rgba(80, 230, 255, ${a2})`;
+        ctx.lineWidth   = 1.5;
+        ctx.beginPath();
+        ctx.arc(x, y, r2, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 放電スパーク（6本の短いライン）
+        ctx.strokeStyle = `rgba(160, 240, 255, ${a1 * 0.8})`;
+        ctx.lineWidth   = 1;
+        for (let i = 0; i < 6; i++) {
+            const angle  = (i / 6) * Math.PI * 2 + t;
+            const startR = r2 + 4;
+            const endR   = r1 - 4;
+            ctx.beginPath();
+            ctx.moveTo(x + Math.cos(angle) * startR, y + Math.sin(angle) * startR);
+            ctx.lineTo(x + Math.cos(angle) * endR,   y + Math.sin(angle) * endR);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
     ctx.restore(); // 描画状態を元に戻す
 }
 
@@ -444,7 +520,44 @@ function drawBeams() {
     beams.forEach(beam => {
         ctx.save();
 
-        if (beam.laser) {
+        if (beam.special) {
+            // SPECIAL レーザー（シアン・超太・超発光）
+            ctx.shadowBlur  = 50;
+            ctx.shadowColor = '#00eeff';
+
+            // 最外グロー
+            ctx.fillStyle = 'rgba(0, 200, 255, 0.18)';
+            ctx.fillRect(
+                beam.x - beam.width * 2,
+                beam.y - beam.height / 2,
+                beam.width * 4,
+                beam.height
+            );
+            // 外グロー
+            ctx.fillStyle = 'rgba(0, 180, 255, 0.45)';
+            ctx.fillRect(
+                beam.x - beam.width,
+                beam.y - beam.height / 2,
+                beam.width * 2,
+                beam.height
+            );
+            // 本体（シアン）
+            ctx.fillStyle = '#00ccff';
+            ctx.fillRect(
+                beam.x - beam.width / 2,
+                beam.y - beam.height / 2,
+                beam.width,
+                beam.height
+            );
+            // 芯（白）
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(
+                beam.x - 4,
+                beam.y - beam.height / 2,
+                8,
+                beam.height
+            );
+        } else if (beam.laser) {
             // LEVEL 3 レーザー（青・太・発光強）
             ctx.shadowBlur  = 28;
             ctx.shadowColor = '#0088ff';
@@ -1438,7 +1551,7 @@ function checkCollisions() {
                         midBossWarningStartTime = Date.now();
                         enemies.length      = 0;
                         enemyBullets.length = 0;
-                        if (!b.laser) beams.splice(bi, 1);
+                        if (!b.laser && !b.special) beams.splice(bi, 1);
                         break;
                     }
                 } else if (gamePhase === 'stage2') {
@@ -1449,18 +1562,18 @@ function checkCollisions() {
                         bossWarningStartTime = Date.now();
                         enemies.length      = 0;
                         enemyBullets.length = 0;
-                        if (!b.laser) beams.splice(bi, 1);
+                        if (!b.laser && !b.special) beams.splice(bi, 1);
                         break;
                     }
                 }
 
-                // LEVEL 3 レーザーは貫通（ビームを消さない）、それ以外は消す
-                if (!b.laser) {
+                // レーザー・SPECIALは貫通（ビームを消さない）、それ以外は消す
+                if (!b.laser && !b.special) {
                     beams.splice(bi, 1);
                     beamConsumed = true;
                     break;
                 }
-                // レーザーはそのまま継続（次の敵にも当たれる）
+                // レーザー・SPECIALはそのまま継続（次の敵にも当たれる）
             }
         }
     }
@@ -1488,8 +1601,8 @@ function checkCollisions() {
             if (dist < CORE_RADIUS) {
                 // コアへの命中！ビームを消してダメージ＋エフェクト
                 beams.splice(bi, 1);
-                // LEVEL 3 レーザーは2倍ダメージ
-                boss.hp -= b.laser ? 2 : 1;
+                // SPECIALは4倍、LEVEL3レーザーは2倍、通常は1
+                boss.hp -= b.special ? 4 : b.laser ? 2 : 1;
                 createExplosion(b.x, b.y);
                 if (boss.hp <= 0) {
                     createBigExplosion(boss.x, boss.y, boss.width, boss.height);
@@ -1513,7 +1626,7 @@ function checkCollisions() {
             const b = beams[bi];
             if (isHit(b.x, b.y, b.width, b.height, midBoss.x, midBoss.y, midBoss.width, midBoss.height)) {
                 beams.splice(bi, 1);
-                midBoss.hp -= b.laser ? 2 : 1;
+                midBoss.hp -= b.special ? 4 : b.laser ? 2 : 1;
                 createExplosion(b.x, b.y);
                 if (midBoss.hp <= 0) {
                     createBigExplosion(midBoss.x, midBoss.y, midBoss.width, midBoss.height);
@@ -1803,6 +1916,23 @@ function drawUI() {
     ctx.fillStyle = 'rgba(150, 200, 255, 0.6)';
     ctx.font = '13px monospace';
     ctx.fillText('← → ↑ ↓ : 移動    SPACE : ビーム発射', 12, canvas.height - 12);
+
+    // SPECIAL READY 表示（LEVEL 4 のみ・右下・発光点滅）
+    if (powerLevel >= 4) {
+        const t = Date.now() * 0.003;
+        const alpha = 0.75 + Math.sin(t) * 0.25;
+        ctx.save();
+        ctx.textAlign   = 'right';
+        ctx.shadowBlur  = 20;
+        ctx.shadowColor = '#00ddff';
+        ctx.fillStyle   = `rgba(100, 230, 255, ${alpha})`;
+        ctx.font        = 'bold 18px monospace';
+        ctx.fillText('✦ SPECIAL READY', canvas.width - 14, canvas.height - 32);
+        ctx.font        = '14px monospace';
+        ctx.fillStyle   = `rgba(160, 240, 255, ${alpha * 0.85})`;
+        ctx.fillText('[ X ] to Fire', canvas.width - 14, canvas.height - 14);
+        ctx.restore();
+    }
 
     // STAGE CLEAR 画面
     if (stageClear) {
