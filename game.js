@@ -65,6 +65,15 @@ const SCORE_PER_KILL = 100; // 敵1体あたりの得点
 let lives = 3;
 let gameOver = false;
 let paused = false; // 一時停止フラグ
+
+// 画面状態: 'title' | 'howToPlay' | 'playing'
+let gameState = 'title';
+
+// タイトル背景画像（title_bg.png があれば使用、なければcanvasで描画）
+const titleBgImage = new Image();
+let   titleBgLoaded = false;
+titleBgImage.onload = () => { titleBgLoaded = true; };
+titleBgImage.src = 'title_bg.png';
 // 接触後の無敵時間（連続ダメージ防止）
 let invincibleUntil = 0;
 const INVINCIBLE_DURATION = 1500; // 1.5秒間無敵
@@ -224,9 +233,29 @@ document.addEventListener('keydown', (e) => {
         e.preventDefault();
     }
 
+    // ── タイトル画面 ──────────────────────────────
+    if (gameState === 'title') {
+        if (e.key === 'Enter')              { startGame(); }
+        if (e.key === 'h' || e.key === 'H') { gameState = 'howToPlay'; }
+        return;
+    }
+
+    // ── HOW TO PLAY 画面 ──────────────────────────
+    if (gameState === 'howToPlay') {
+        if (e.key === 'Escape') { gameState = 'title'; }
+        return;
+    }
+
+    // ── プレイ中 ──────────────────────────────────
+    // ENTER: GAME OVER / STAGE CLEAR → タイトルへ戻る
+    if (e.key === 'Enter' && (gameOver || stageClear)) {
+        gameState = 'title';
+        return;
+    }
+
     // Rキーでリスタート（GAME OVER または STAGE CLEAR 中のみ）
     if ((e.key === 'r' || e.key === 'R') && (gameOver || stageClear)) {
-        restartGame();
+        startGame();
     }
 
     // Pキーで一時停止・再開（プレイ中のみ有効）
@@ -1796,7 +1825,7 @@ function drawUI() {
 
         ctx.fillStyle = 'rgba(180, 220, 255, 0.75)';
         ctx.font      = '16px monospace';
-        ctx.fillText('Press R to Restart', canvas.width / 2, canvas.height / 2 + 76);
+        ctx.fillText('ENTER : Title   R : Restart', canvas.width / 2, canvas.height / 2 + 76);
         ctx.textAlign = 'left';
     }
 
@@ -1820,7 +1849,7 @@ function drawUI() {
         // リスタート案内
         ctx.fillStyle = 'rgba(255, 180, 180, 0.85)';
         ctx.font = '16px monospace';
-        ctx.fillText('Press R to Restart', canvas.width / 2, canvas.height / 2 + 76);
+        ctx.fillText('ENTER : Title   R : Restart', canvas.width / 2, canvas.height / 2 + 76);
 
         ctx.textAlign = 'left'; // 他の描画への影響をリセット
     }
@@ -1874,9 +1903,176 @@ function restartGame() {
     pickupEffects.length  = 0;
 }
 
+// タイトル画面からゲームを開始する（restartGame + playing状態へ移行）
+function startGame() {
+    restartGame();
+    gameState = 'playing';
+}
+
 
 // ============================================================
-// 8. ゲームループ
+// 8. タイトル画面 / HOW TO PLAY 描画
+// ============================================================
+
+function drawTitleScreen() {
+    const cx = canvas.width  / 2;
+    const cy = canvas.height / 2;
+
+    if (titleBgLoaded) {
+        // title_bg.png が読み込めた場合はそのまま背景として使用
+        ctx.drawImage(titleBgImage, 0, 0, canvas.width, canvas.height);
+    } else {
+        // フォールバック：キャンバスで宇宙空間を描画
+        ctx.fillStyle = '#00000e';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // ネビュラグロー（青紫）
+        const nb1 = ctx.createRadialGradient(cx, cy - 80, 0, cx, cy - 80, 320);
+        nb1.addColorStop(0,   'rgba(40, 80, 220, 0.38)');
+        nb1.addColorStop(0.5, 'rgba(20, 30, 140, 0.20)');
+        nb1.addColorStop(1,   'rgba(0,  0,  0,  0)');
+        ctx.fillStyle = nb1;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        const nb2 = ctx.createRadialGradient(cx - 60, cy - 40, 0, cx - 60, cy - 40, 180);
+        nb2.addColorStop(0,   'rgba(80, 20, 180, 0.22)');
+        nb2.addColorStop(1,   'rgba(0,  0,  0,  0)');
+        ctx.fillStyle = nb2;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // SPACE RESCUE ロゴ
+        ctx.save();
+        ctx.textAlign = 'center';
+
+        // 外側グロー
+        ctx.shadowBlur  = 50;
+        ctx.shadowColor = '#4488ff';
+
+        // SPACE
+        const gSpace = ctx.createLinearGradient(cx, cy - 145, cx, cy - 80);
+        gSpace.addColorStop(0,   '#ffffff');
+        gSpace.addColorStop(0.45,'#c8deff');
+        gSpace.addColorStop(1,   '#6699cc');
+        ctx.fillStyle = gSpace;
+        ctx.font      = 'bold 82px monospace';
+        ctx.fillText('SPACE', cx, cy - 82);
+
+        // RESCUE
+        const gResc = ctx.createLinearGradient(cx, cy - 72, cx, cy - 10);
+        gResc.addColorStop(0,   '#ffffff');
+        gResc.addColorStop(0.45,'#c8deff');
+        gResc.addColorStop(1,   '#5588bb');
+        ctx.fillStyle = gResc;
+        ctx.font      = 'bold 82px monospace';
+        ctx.fillText('RESCUE', cx, cy - 12);
+        ctx.shadowBlur = 0;
+
+        // 装飾ライン（ロゴ下）
+        const lineGrad = ctx.createLinearGradient(cx - 200, 0, cx + 200, 0);
+        lineGrad.addColorStop(0,   'rgba(80, 140, 255, 0)');
+        lineGrad.addColorStop(0.5, 'rgba(80, 140, 255, 0.7)');
+        lineGrad.addColorStop(1,   'rgba(80, 140, 255, 0)');
+        ctx.strokeStyle = lineGrad;
+        ctx.lineWidth   = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - 200, cy + 8);
+        ctx.lineTo(cx + 200, cy + 8);
+        ctx.stroke();
+
+        ctx.restore();
+    }
+
+    // ── メニュー項目（画像使用時も canvas で重ねて描画）──
+    ctx.save();
+    ctx.textAlign = 'center';
+
+    // PRESS ENTER TO START
+    ctx.shadowBlur  = 16;
+    ctx.shadowColor = '#66aaff';
+    ctx.fillStyle   = '#ddeeff';
+    ctx.font        = 'bold 24px monospace';
+    ctx.fillText('▶  PRESS ENTER TO START', cx, cy + 70);
+
+    // HOW TO PLAY
+    ctx.shadowBlur  = 8;
+    ctx.shadowColor = '#4477cc';
+    ctx.fillStyle   = 'rgba(180, 210, 255, 0.80)';
+    ctx.font        = '22px monospace';
+    ctx.fillText('▶  HOW TO PLAY  [ H ]', cx, cy + 112);
+
+    ctx.restore();
+}
+
+function drawHowToPlayScreen() {
+    const cx = canvas.width  / 2;
+    const cy = canvas.height / 2;
+
+    // 半透明オーバーレイ
+    ctx.fillStyle = 'rgba(0, 3, 18, 0.88)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.save();
+    ctx.textAlign = 'center';
+
+    // タイトル
+    ctx.shadowBlur  = 22;
+    ctx.shadowColor = '#4488ff';
+    ctx.fillStyle   = '#88bbff';
+    ctx.font        = 'bold 32px monospace';
+    ctx.fillText('HOW  TO  PLAY', cx, cy - 120);
+    ctx.shadowBlur  = 0;
+
+    // 区切り線
+    const lg = ctx.createLinearGradient(cx - 200, 0, cx + 200, 0);
+    lg.addColorStop(0,   'rgba(80, 130, 220, 0)');
+    lg.addColorStop(0.5, 'rgba(80, 130, 220, 0.55)');
+    lg.addColorStop(1,   'rgba(80, 130, 220, 0)');
+    ctx.strokeStyle = lg;
+    ctx.lineWidth   = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx - 200, cy - 100);
+    ctx.lineTo(cx + 200, cy - 100);
+    ctx.stroke();
+
+    // 操作説明テーブル
+    const rows = [
+        ['← → ↑ ↓',  'Move'],
+        ['SPACE',      'Shoot'],
+        ['P',          'Pause / Resume'],
+        ['R',          'Restart (Game Over / Clear)'],
+    ];
+    ctx.font = '19px monospace';
+    rows.forEach(([key, desc], i) => {
+        const ry = cy - 62 + i * 34;
+        ctx.fillStyle = '#88bbff';
+        ctx.textAlign = 'right';
+        ctx.fillText(key, cx - 14, ry);
+        ctx.fillStyle = '#ddeeff';
+        ctx.textAlign = 'left';
+        ctx.fillText(' :  ' + desc, cx - 10, ry);
+    });
+
+    // ヒント
+    const tips = [
+        'Collect Power Items to level up your weapon',
+        'Defeat the Mid Boss, then the Final Boss!',
+    ];
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(160, 200, 255, 0.75)';
+    ctx.font      = '16px monospace';
+    tips.forEach((t, i) => ctx.fillText(t, cx, cy + 62 + i * 28));
+
+    // ESC で戻る
+    ctx.fillStyle = 'rgba(130, 170, 255, 0.60)';
+    ctx.font      = '15px monospace';
+    ctx.fillText('Press ESC to Return', cx, cy + 140);
+
+    ctx.restore();
+}
+
+
+// ============================================================
+// 9. ゲームループ
 // ============================================================
 // requestAnimationFrame により、毎秒60回この関数が呼ばれる
 // 「消す → 更新 → 描く」を繰り返すことでアニメーションになる
@@ -1884,6 +2080,18 @@ function restartGame() {
 function gameLoop() {
     // --- 画面を毎フレームクリア ---
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // タイトル / HOW TO PLAY 画面（ゲームロジックをスキップ）
+    if (gameState === 'title' || gameState === 'howToPlay') {
+        updateStars();
+        ctx.fillStyle = '#00000e';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        drawStars();
+        if (gameState === 'title')      drawTitleScreen();
+        else                            drawHowToPlayScreen();
+        requestAnimationFrame(gameLoop);
+        return;
+    }
 
     // --- 背景（濃紺）---
     ctx.fillStyle = '#00000e';
