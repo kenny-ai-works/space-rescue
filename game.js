@@ -162,14 +162,32 @@ let lastEnemySpawnTime = 0;
 function spawnEnemy() {
     const w = 48;
     const h = 40;
-    enemies.push({
-        x:            Math.random() * (canvas.width - w) + w / 2,
-        y:            -h,
-        width:        w,
-        height:       h,
-        speed:        1.2,
-        lastShotTime: Date.now() + Math.random() * 1500 // 出現直後はバラバラに発射
-    });
+
+    if (gamePhase === 'stage2') {
+        // Wave 2：左右にサイン波で揺れる
+        const waveAmp  = 20 + Math.random() * 18;          // 振幅 20〜38px
+        const waveFreq = 0.0008 + Math.random() * 0.0008;  // 周期 約3〜8秒
+        const wavePhase = Math.random() * Math.PI * 2;      // ランダム初期位相
+        // baseX は振幅分を除いた範囲でランダム → 画面外に出ない
+        const baseX = w / 2 + waveAmp + Math.random() * (canvas.width - w - waveAmp * 2);
+        enemies.push({
+            x: baseX, y: -h,
+            baseX, waveAmp, waveFreq, wavePhase,
+            width: w, height: h,
+            speed: 1.4,                               // 前半より少し速い
+            lastShotTime: Date.now() + Math.random() * 1500
+        });
+    } else {
+        // Wave 1：従来通り一直線に降下
+        enemies.push({
+            x:            Math.random() * (canvas.width - w) + w / 2,
+            y:            -h,
+            width:        w,
+            height:       h,
+            speed:        1.2,
+            lastShotTime: Date.now() + Math.random() * 1500
+        });
+    }
 }
 
 
@@ -459,21 +477,30 @@ function updateEnemies(now) {
     // 敵を下に移動させ、画面外に出たら削除
     // 一定間隔で弾を発射する
     for (let i = enemies.length - 1; i >= 0; i--) {
-        enemies[i].y += enemies[i].speed;
-        if (enemies[i].y > canvas.height + 60) {
+        const en = enemies[i];
+        en.y += en.speed;
+
+        // Wave 2 敵：サイン波で左右に揺れる
+        if (en.waveAmp !== undefined) {
+            en.x = en.baseX + Math.sin(now * en.waveFreq + en.wavePhase) * en.waveAmp;
+            // 念のため画面内にクランプ
+            en.x = Math.max(en.width / 2, Math.min(canvas.width - en.width / 2, en.x));
+        }
+
+        if (en.y > canvas.height + 60) {
             enemies.splice(i, 1);
             continue;
         }
         // 発射タイミングチェック（画面内に入ってから撃つ）
-        if (enemies[i].y > 0 && now - enemies[i].lastShotTime > ENEMY_SHOT_INTERVAL) {
+        if (en.y > 0 && now - en.lastShotTime > ENEMY_SHOT_INTERVAL) {
             enemyBullets.push({
-                x:     enemies[i].x,
-                y:     enemies[i].y + enemies[i].height / 2, // 機体の下端から発射
-                width: 6,
+                x:      en.x,
+                y:      en.y + en.height / 2,
+                width:  6,
                 height: 12,
-                speed: 3
+                speed:  3
             });
-            enemies[i].lastShotTime = now;
+            en.lastShotTime = now;
         }
     }
 }
