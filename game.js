@@ -915,6 +915,7 @@ function spawnMidBoss() {
         width: 110, height: 70,
         speed: 0.9, targetY: 120,
         arrived: false,
+        vx: 1.2,               // 左右往復速度（到着後に使用）
         hp: MID_BOSS_HP, maxHp: MID_BOSS_HP,
         lastShotTime: Date.now() + 2000
     };
@@ -932,8 +933,20 @@ function updateMidBoss() {
         }
     }
 
-    // 到着後、3WAY弾を発射
+    // 到着後：左右往復 + 3WAY弾発射
     if (midBoss.arrived) {
+        // 左右移動
+        midBoss.x += midBoss.vx;
+        const margin = midBoss.width / 2 + 10;
+        if (midBoss.x >= canvas.width - margin) {
+            midBoss.x  = canvas.width - margin;
+            midBoss.vx = -Math.abs(midBoss.vx); // 右端で折り返し
+        } else if (midBoss.x <= margin) {
+            midBoss.x  = margin;
+            midBoss.vx =  Math.abs(midBoss.vx); // 左端で折り返し
+        }
+
+        // 3WAY弾を発射
         const now = Date.now();
         if (now - midBoss.lastShotTime >= MID_BOSS_SHOT_INTERVAL) {
             const base = { x: midBoss.x, y: midBoss.y + midBoss.height / 2, width: 8, height: 16, speed: 2.8 };
