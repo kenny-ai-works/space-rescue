@@ -113,6 +113,14 @@ let bossDefeated     = false;
 let bossDefeatedTime = 0;
 const STAGE_CLEAR_DELAY = 1800;
 
+// ボーナス表示フラグ（スコア遅延加算用）
+let midBossDefeated        = false;   // 中ボス撃破後ボーナス表示中
+let midBossDefeatedTime    = 0;
+const MID_BOSS_BONUS_DURATION  = 1000; // 中ボスボーナス表示時間(ms)
+let midBossBonusAdded      = false;   // 中ボススコア加算済みか
+let bossBonusAdded         = false;   // 最終ボススコア加算済みか
+const FINAL_BOSS_BONUS_DURATION = 1200; // 最終ボスボーナス表示時間(ms)
+
 
 // ============================================================
 // 4. ビーム（弾）の管理
@@ -1455,11 +1463,11 @@ function checkCollisions() {
                 boss.hp -= b.laser ? 2 : 1;
                 createExplosion(b.x, b.y);
                 if (boss.hp <= 0) {
-                    score           += 2000; // ボス撃破ボーナス
                     createBigExplosion(boss.x, boss.y, boss.width, boss.height);
                     boss             = null;
                     bossDefeated     = true;
                     bossDefeatedTime = Date.now();
+                    bossBonusAdded   = false;  // ボーナス表示後に加算
                     enemies.length      = 0;
                     enemyBullets.length = 0;
                     bossBullets.length  = 0;
@@ -1479,13 +1487,15 @@ function checkCollisions() {
                 midBoss.hp -= b.laser ? 2 : 1;
                 createExplosion(b.x, b.y);
                 if (midBoss.hp <= 0) {
-                    score += 1000;
                     createBigExplosion(midBoss.x, midBoss.y, midBoss.width, midBoss.height);
-                    midBoss              = null;
+                    midBoss               = null;
                     midBossBullets.length = 0;
-                    enemies.length       = 0;
-                    enemyBullets.length  = 0;
-                    gamePhase            = 'stage2';
+                    enemies.length        = 0;
+                    enemyBullets.length   = 0;
+                    midBossDefeated       = true;   // ボーナス表示開始
+                    midBossDefeatedTime   = Date.now();
+                    midBossBonusAdded     = false;
+                    // gamePhase = 'stage2' はボーナス表示後に遅延実行
                 }
                 break;
             }
@@ -1604,6 +1614,52 @@ function bossBodyHit(px, py, pw, ph) {
 // ============================================================
 // 6-E. UI（画面上の情報表示）
 // ============================================================
+
+// ボス撃破ボーナステキストのオーバーレイ
+function drawBossBonus() {
+    const now = Date.now();
+    let label = null, amount = null, elapsed = 0, duration = 0;
+
+    if (midBossDefeated) {
+        label    = 'MID BOSS BONUS';
+        amount   = '+1000';
+        elapsed  = now - midBossDefeatedTime;
+        duration = MID_BOSS_BONUS_DURATION;
+    } else if (bossDefeated && !bossBonusAdded) {
+        label    = 'FINAL BOSS BONUS';
+        amount   = '+2000';
+        elapsed  = now - bossDefeatedTime;
+        duration = FINAL_BOSS_BONUS_DURATION;
+    }
+    if (!label) return;
+
+    // 後半30%でフェードアウト
+    const fadeFrom = duration * 0.7;
+    let alpha = elapsed > fadeFrom
+        ? 1 - (elapsed - fadeFrom) / (duration - fadeFrom)
+        : 1;
+    alpha = Math.max(0, Math.min(1, alpha));
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.textAlign   = 'center';
+
+    // ラベル行
+    ctx.shadowBlur  = 22;
+    ctx.shadowColor = '#ffcc00';
+    ctx.fillStyle   = '#ffe066';
+    ctx.font        = 'bold 30px monospace';
+    ctx.fillText(label, canvas.width / 2, canvas.height / 2 - 14);
+
+    // ポイント行
+    ctx.shadowBlur  = 20;
+    ctx.shadowColor = '#ff8800';
+    ctx.fillStyle   = '#ffaa22';
+    ctx.font        = 'bold 48px monospace';
+    ctx.fillText(amount, canvas.width / 2, canvas.height / 2 + 38);
+
+    ctx.restore();
+}
 
 function drawUI() {
     // タイトル
@@ -1795,6 +1851,10 @@ function restartGame() {
     boss                    = null;
     bossDefeated            = false;
     bossDefeatedTime        = 0;
+    bossBonusAdded          = false;
+    midBossDefeated         = false;
+    midBossDefeatedTime     = 0;
+    midBossBonusAdded       = false;
 
     // --- 敵スポーンタイマーリセット ---
     lastEnemySpawnTime = 0;
@@ -1833,6 +1893,22 @@ function gameLoop() {
     const now = Date.now();
     updateStars(); // 星は常に流れ続ける（ポーズ中も流れる）
     if (!gameOver && !paused) {
+        // 中ボスボーナス遅延加算 → stage2 フェーズ移行
+        if (midBossDefeated && !midBossBonusAdded &&
+            now - midBossDefeatedTime >= MID_BOSS_BONUS_DURATION) {
+            score            += 1000;
+            midBossBonusAdded  = true;
+            midBossDefeated    = false;
+            gamePhase          = 'stage2';
+        }
+
+        // 最終ボスボーナス遅延加算
+        if (bossDefeated && !bossBonusAdded &&
+            now - bossDefeatedTime >= FINAL_BOSS_BONUS_DURATION) {
+            score        += 2000;
+            bossBonusAdded = true;
+        }
+
         // ボス撃破から一定時間後にSTAGE CLEARへ移行
         if (bossDefeated && !stageClear && now - bossDefeatedTime >= STAGE_CLEAR_DELAY) {
             stageClear = true;
@@ -1885,6 +1961,7 @@ function gameLoop() {
     drawExplosions();      // 爆発エフェクト
     drawPickupEffects();   // 取得エフェクト
     drawPlayer();          // プレイヤー（一番手前）
+    drawBossBonus();       // ボーナステキスト（UI手前に重ねる）
     drawUI();              // UIは常に最前面
 
     // WARNING は全要素の上に重ねて表示
