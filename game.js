@@ -881,49 +881,155 @@ function drawBoss() {
 
     ctx.save();
 
-    // ボス本体（ダークグレー・雑魚敵の拡大版）
-    const bodyGrad = ctx.createLinearGradient(x, y - height / 2, x, y + height / 2);
-    bodyGrad.addColorStop(0, '#4a4a5a');
-    bodyGrad.addColorStop(1, '#1e1e28');
-    ctx.fillStyle = bodyGrad;
+    // =====================================================
+    // 巨大母艦ビジュアル（hitboxは変更なし）
+    // =====================================================
+
+    // --- レイヤー1: 後部エンジンナセル ---
+    ctx.fillStyle = '#111118';
+    ctx.fillRect(x - 72, y + 16, 30, 22);   // 左エンジン
+    ctx.fillRect(x + 42, y + 16, 30, 22);   // 右エンジン
+    // エンジン噴射口（赤く光る）
+    ctx.shadowBlur  = 14;
+    ctx.shadowColor = '#ff3300';
+    ctx.fillStyle   = '#cc2200';
+    ctx.fillRect(x - 72, y + 32, 30, 6);
+    ctx.fillRect(x + 42, y + 32, 30, 6);
+    ctx.shadowBlur = 0;
+
+    // --- レイヤー2: 主翼（メインウイング）---
+    const wingGrad = ctx.createLinearGradient(x - 80, y, x + 80, y);
+    wingGrad.addColorStop(0,   '#161620');
+    wingGrad.addColorStop(0.3, '#272736');
+    wingGrad.addColorStop(0.5, '#303040');
+    wingGrad.addColorStop(0.7, '#272736');
+    wingGrad.addColorStop(1,   '#161620');
+    ctx.fillStyle = wingGrad;
+
+    // 左翼
     ctx.beginPath();
-    ctx.moveTo(x,              y + height / 2);  // 下先端
-    ctx.lineTo(x + width / 2,  y - height / 4);  // 右下
-    ctx.lineTo(x + width / 3,  y - height / 2);  // 右上
-    ctx.lineTo(x - width / 3,  y - height / 2);  // 左上
-    ctx.lineTo(x - width / 2,  y - height / 4);  // 左下
+    ctx.moveTo(x - 30, y - 18);
+    ctx.lineTo(x - 80, y - 5);
+    ctx.lineTo(x - 80, y + 18);
+    ctx.lineTo(x - 42, y + 28);
+    ctx.lineTo(x - 30, y + 14);
     ctx.closePath();
     ctx.fill();
 
-    // 輪郭（赤）
-    ctx.strokeStyle = '#cc2222';
+    // 右翼（鏡像）
+    ctx.beginPath();
+    ctx.moveTo(x + 30, y - 18);
+    ctx.lineTo(x + 80, y - 5);
+    ctx.lineTo(x + 80, y + 18);
+    ctx.lineTo(x + 42, y + 28);
+    ctx.lineTo(x + 30, y + 14);
+    ctx.closePath();
+    ctx.fill();
+
+    // 翼の赤い縁取り
+    ctx.shadowBlur  = 8;
+    ctx.shadowColor = '#cc1111';
+    ctx.strokeStyle = 'rgba(200, 30, 30, 0.75)';
+    ctx.lineWidth   = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x - 30, y - 18);
+    ctx.lineTo(x - 80, y - 5);
+    ctx.lineTo(x - 80, y + 18);
+    ctx.lineTo(x - 42, y + 28);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x + 30, y - 18);
+    ctx.lineTo(x + 80, y - 5);
+    ctx.lineTo(x + 80, y + 18);
+    ctx.lineTo(x + 42, y + 28);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // 翼パネルライン
+    ctx.strokeStyle = 'rgba(160, 30, 30, 0.35)';
+    ctx.lineWidth   = 1;
+    ctx.beginPath(); ctx.moveTo(x - 50, y - 8);  ctx.lineTo(x - 78, y + 4);  ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x - 52, y + 8);  ctx.lineTo(x - 76, y + 14); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 50, y - 8);  ctx.lineTo(x + 78, y + 4);  ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 52, y + 8);  ctx.lineTo(x + 76, y + 14); ctx.stroke();
+
+    // --- レイヤー3: 中央本体ハル ---
+    const hullGrad = ctx.createLinearGradient(x, y - 50, x, y + 48);
+    hullGrad.addColorStop(0,   '#3c3c4e');
+    hullGrad.addColorStop(0.25,'#2c2c3c');
+    hullGrad.addColorStop(0.6, '#1e1e2c');
+    hullGrad.addColorStop(1,   '#141420');
+    ctx.fillStyle = hullGrad;
+
+    ctx.beginPath();
+    ctx.moveTo(x,      y - 50);   // 上先端（ブリッジ）
+    ctx.lineTo(x + 18, y - 42);
+    ctx.lineTo(x + 32, y - 22);
+    ctx.lineTo(x + 34, y + 10);
+    ctx.lineTo(x + 24, y + 44);
+    ctx.lineTo(x,      y + 50);   // 下中央
+    ctx.lineTo(x - 24, y + 44);
+    ctx.lineTo(x - 34, y + 10);
+    ctx.lineTo(x - 32, y - 22);
+    ctx.lineTo(x - 18, y - 42);
+    ctx.closePath();
+    ctx.fill();
+
+    // 本体輪郭（赤発光）
+    ctx.shadowBlur  = 16;
+    ctx.shadowColor = '#ff2020';
+    ctx.strokeStyle = '#bb2020';
     ctx.lineWidth   = 2;
     ctx.stroke();
+    ctx.shadowBlur  = 0;
 
-    // 中央コア（赤く光る）
-    ctx.shadowBlur  = 20;
+    // --- レイヤー4: 上部構造物 ---
+    // メインブリッジ
+    ctx.fillStyle = '#252535';
+    ctx.fillRect(x - 11, y - 52, 22, 14);
+    // 上部タワー
+    ctx.fillRect(x -  5, y - 60, 10,  9);
+    // サイド砲塔台
+    ctx.fillRect(x - 28, y - 38, 10,  9);
+    ctx.fillRect(x + 18, y - 38, 10,  9);
+
+    // 構造物輪郭
+    ctx.strokeStyle = 'rgba(170, 35, 35, 0.65)';
+    ctx.lineWidth   = 1;
+    ctx.strokeRect(x - 11, y - 52, 22, 14);
+    ctx.strokeRect(x -  5, y - 60, 10,  9);
+    ctx.strokeRect(x - 28, y - 38, 10,  9);
+    ctx.strokeRect(x + 18, y - 38, 10,  9);
+
+    // --- レイヤー5: 本体パネルライン ---
+    ctx.strokeStyle = 'rgba(180, 40, 40, 0.3)';
+    ctx.lineWidth   = 1;
+    // 縦中心線
+    ctx.beginPath(); ctx.moveTo(x, y - 42); ctx.lineTo(x, y + 46); ctx.stroke();
+    // 横ライン上段
+    ctx.beginPath(); ctx.moveTo(x - 28, y - 12); ctx.lineTo(x + 28, y - 12); ctx.stroke();
+    // 横ライン中段
+    ctx.beginPath(); ctx.moveTo(x - 30, y + 14); ctx.lineTo(x + 30, y + 14); ctx.stroke();
+    // 斜めパネル（上左右）
+    ctx.beginPath(); ctx.moveTo(x - 18, y - 42); ctx.lineTo(x - 30, y - 22); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 18, y - 42); ctx.lineTo(x + 30, y - 22); ctx.stroke();
+
+    // --- レイヤー6: 赤いコア（判定と位置を維持）---
+    ctx.shadowBlur  = 28;
     ctx.shadowColor = '#ff2222';
     ctx.fillStyle   = '#cc1111';
     ctx.beginPath();
     ctx.arc(x, y, 16, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#ff6666';
+    ctx.fillStyle = '#ff5555';
     ctx.beginPath();
-    ctx.arc(x, y, 8, 0, Math.PI * 2);
+    ctx.arc(x, y, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffaaaa';
+    ctx.beginPath();
+    ctx.arc(x, y, 4, 0, Math.PI * 2);
     ctx.fill();
     ctx.shadowBlur = 0;
-
-    // 左右アクセントライン
-    ctx.strokeStyle = 'rgba(200, 50, 50, 0.7)';
-    ctx.lineWidth   = 2;
-    ctx.beginPath();
-    ctx.moveTo(x - width / 3, y - height / 4);
-    ctx.lineTo(x - width / 2, y - height / 4);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(x + width / 3, y - height / 4);
-    ctx.lineTo(x + width / 2, y - height / 4);
-    ctx.stroke();
 
     ctx.restore();
 }
