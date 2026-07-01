@@ -817,9 +817,11 @@ function spawnBoss() {
         speed:        0.5,
         targetY:      130,
         arrived:      false,
+        vx:           0.7,    // 左右往復速度
+        movePhase:    0,      // 前後サイン波の位相
         hp:           30,
         maxHp:        30,
-        lastShotTime: Date.now() + 2000 // 出現から2秒後に初弾
+        lastShotTime: Date.now() + 2000
     };
 }
 
@@ -835,16 +837,38 @@ function updateBoss() {
         }
     }
 
-    // 到着後、一定間隔で弾を発射
+    // 到着後：前後左右に漂う + 5WAY弾発射
     if (boss.arrived) {
+        // --- 左右往復 ---
+        boss.x += boss.vx;
+        const hMargin = boss.width / 2 + 10;
+        if (boss.x >= canvas.width - hMargin) {
+            boss.x  = canvas.width - hMargin;
+            boss.vx = -Math.abs(boss.vx);
+        } else if (boss.x <= hMargin) {
+            boss.x  = hMargin;
+            boss.vx =  Math.abs(boss.vx);
+        }
+
+        // --- 前後（上下）サイン波 ---
+        // targetY を中心に ±55px 揺れる（最大y=185、プレイヤーまで十分な距離を維持）
+        boss.movePhase += 0.007;
+        boss.y = boss.targetY + Math.sin(boss.movePhase) * 55;
+
+        // --- 5WAY弾発射 ---
         const now = Date.now();
         if (now - boss.lastShotTime >= BOSS_SHOT_INTERVAL) {
-            bossBullets.push({
-                x:      boss.x,
-                y:      boss.y + boss.height / 2, // ボスの下端から発射
-                width:  10,
-                height: 20,
-                speed:  2.5
+            const spd     = 2.5;
+            const angles  = [-40, -20, 0, 20, 40]; // 真下を0°として左右に扇状
+            const bBase   = { y: boss.y + boss.height / 2, width: 10, height: 20 };
+            angles.forEach(deg => {
+                const rad = deg * Math.PI / 180;
+                bossBullets.push({
+                    ...bBase,
+                    x:  boss.x,
+                    vx: Math.sin(rad) * spd,
+                    vy: Math.cos(rad) * spd
+                });
             });
             boss.lastShotTime = now;
         }
@@ -1070,9 +1094,16 @@ function drawBossWarning(now) {
 
 function updateBossBullets() {
     for (let i = bossBullets.length - 1; i >= 0; i--) {
-        bossBullets[i].y += bossBullets[i].speed;
-        if (bossBullets[i].y > canvas.height + 30) {
-            bossBullets.splice(i, 1); // 画面外で削除
+        const b = bossBullets[i];
+        // vx/vy がある場合は扇状弾、なければ旧来の直下弾（互換性）
+        if (b.vx !== undefined) {
+            b.x += b.vx;
+            b.y += b.vy;
+        } else {
+            b.y += b.speed;
+        }
+        if (b.y > canvas.height + 30 || b.x < -30 || b.x > canvas.width + 30) {
+            bossBullets.splice(i, 1);
         }
     }
 }
