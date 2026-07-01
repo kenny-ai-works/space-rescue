@@ -982,8 +982,8 @@ function drawBossWarning(now) {
 
         ctx.strokeStyle = color;
         ctx.lineWidth   = 2;
-        ctx.beginPath(); ctx.moveTo(cx - halfSpan, cy - 44); ctx.lineTo(cx + halfSpan, cy - 44); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(cx - halfSpan, cy + 16); ctx.lineTo(cx + halfSpan, cy + 16); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx - halfSpan, cy - 60); ctx.lineTo(cx + halfSpan, cy - 60); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx - halfSpan, cy + 24); ctx.lineTo(cx + halfSpan, cy + 24); ctx.stroke();
 
         ctx.restore();
         ctx.textAlign = 'left';
