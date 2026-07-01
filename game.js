@@ -859,7 +859,7 @@ function updateBoss() {
         const now = Date.now();
         if (now - boss.lastShotTime >= BOSS_SHOT_INTERVAL) {
             const spd     = 2.5;
-            const angles  = [-40, -20, 0, 20, 40]; // 真下を0°として左右に扇状
+            const angles  = [-30, 0, 30]; // 真下を0°として左右に扇状（3WAY）
             const bBase   = { y: boss.y + boss.height / 2, width: 10, height: 20 };
             angles.forEach(deg => {
                 const rad = deg * Math.PI / 180;
