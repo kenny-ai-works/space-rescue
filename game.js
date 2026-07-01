@@ -493,13 +493,29 @@ function updateEnemies(now) {
         }
         // 発射タイミングチェック（画面内に入ってから撃つ）
         if (en.y > 0 && now - en.lastShotTime > ENEMY_SHOT_INTERVAL) {
-            enemyBullets.push({
-                x:      en.x,
-                y:      en.y + en.height / 2,
-                width:  6,
-                height: 12,
-                speed:  3
-            });
+            if (en.waveAmp !== undefined) {
+                // Wave 2：プレイヤーの現在位置を狙って発射
+                const dx   = player.x - en.x;
+                const dy   = player.y - en.y;
+                const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+                const spd  = 2.8;
+                enemyBullets.push({
+                    x: en.x, y: en.y + en.height / 2,
+                    width: 6, height: 12,
+                    vx: (dx / dist) * spd,
+                    vy: (dy / dist) * spd,
+                    aimed: true
+                });
+            } else {
+                // Wave 1：従来通り真下へ
+                enemyBullets.push({
+                    x:      en.x,
+                    y:      en.y + en.height / 2,
+                    width:  6,
+                    height: 12,
+                    speed:  3
+                });
+            }
             en.lastShotTime = now;
         }
     }
@@ -587,9 +603,18 @@ function drawEnemies() {
 
 function updateEnemyBullets() {
     for (let i = enemyBullets.length - 1; i >= 0; i--) {
-        enemyBullets[i].y += enemyBullets[i].speed; // 下へ移動
-        if (enemyBullets[i].y > canvas.height + 20) {
-            enemyBullets.splice(i, 1); // 画面外で削除
+        const b = enemyBullets[i];
+        if (b.vx !== undefined) {
+            // Wave 2 狙い撃ち弾：vx/vy で斜め移動
+            b.x += b.vx;
+            b.y += b.vy;
+        } else {
+            // Wave 1 直下弾
+            b.y += b.speed;
+        }
+        // 画面外（下・左右）で削除
+        if (b.y > canvas.height + 20 || b.x < -20 || b.x > canvas.width + 20) {
+            enemyBullets.splice(i, 1);
         }
     }
 }
@@ -597,16 +622,24 @@ function updateEnemyBullets() {
 function drawEnemyBullets() {
     enemyBullets.forEach(b => {
         ctx.save();
-        ctx.shadowBlur  = 12;
-        ctx.shadowColor = '#ff4444';
 
-        // 弾本体（赤い楕円）
-        ctx.fillStyle = '#ff3333';
-        ctx.fillRect(b.x - b.width / 2, b.y - b.height / 2, b.width, b.height);
-
-        // 芯（明るい中心）
-        ctx.fillStyle = '#ffaaaa';
-        ctx.fillRect(b.x - 1.5, b.y - b.height / 2, 3, b.height);
+        if (b.aimed) {
+            // Wave 2 狙い撃ち弾（オレンジ）
+            ctx.shadowBlur  = 14;
+            ctx.shadowColor = '#ff8800';
+            ctx.fillStyle   = '#ff6600';
+            ctx.fillRect(b.x - b.width / 2, b.y - b.height / 2, b.width, b.height);
+            ctx.fillStyle = '#ffddaa';
+            ctx.fillRect(b.x - 1.5, b.y - b.height / 2, 3, b.height);
+        } else {
+            // Wave 1 直下弾（赤）
+            ctx.shadowBlur  = 12;
+            ctx.shadowColor = '#ff4444';
+            ctx.fillStyle   = '#ff3333';
+            ctx.fillRect(b.x - b.width / 2, b.y - b.height / 2, b.width, b.height);
+            ctx.fillStyle = '#ffaaaa';
+            ctx.fillRect(b.x - 1.5, b.y - b.height / 2, 3, b.height);
+        }
 
         ctx.restore();
     });
