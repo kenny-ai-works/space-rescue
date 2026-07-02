@@ -2281,10 +2281,10 @@ function drawEndingSequence() {
         ctx.restore();
     }
 
-    // ── Created by KENNY AI WORKS (7500-10500ms) ─────────────────
-    if (el >= 7500 && el < 10500) {
+    // ── Created by KENNY AI WORKS (7500-13500ms) ─────────────────
+    if (el >= 7500 && el < 13500) {
         const fadeIn  = Math.min(1, (el - 7500) / 600);
-        const fadeOut = el > 10000 ? Math.max(0, 1 - (el - 10000) / 500) : 1;
+        const fadeOut = el > 13000 ? Math.max(0, 1 - (el - 13000) / 500) : 1;
         ctx.save();
         ctx.globalAlpha = fadeIn * fadeOut;
 
@@ -2310,8 +2310,8 @@ function drawEndingSequence() {
         ctx.restore();
     }
 
-    // ── PRESS ENTER TO TITLE (10000ms+) ─────────────────────────
-    if (el >= 10000) {
+    // ── PRESS ENTER TO TITLE (13000ms+) ─────────────────────────
+    if (el >= 13000) {
         const t     = Date.now() * 0.002;
         const alpha = 0.65 + Math.sin(t) * 0.35;
         ctx.save();
