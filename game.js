@@ -74,6 +74,15 @@ const titleBgImage = new Image();
 let   titleBgLoaded = false;
 titleBgImage.onload = () => { titleBgLoaded = true; };
 titleBgImage.src = 'title_bg.png';
+
+// クレジット画像（credits.png があれば使用、なければcanvasで描画）
+const creditsImage = new Image();
+let   creditsLoaded = false;
+creditsImage.onload = () => { creditsLoaded = true; };
+creditsImage.src = 'credits.png';
+
+// エンディングシーケンス開始時刻
+let endingStartTime = 0;
 // 接触後の無敵時間（連続ダメージ防止）
 let invincibleUntil = 0;
 const INVINCIBLE_DURATION = 1500; // 1.5秒間無敵
@@ -1934,8 +1943,8 @@ function drawUI() {
         ctx.restore();
     }
 
-    // STAGE CLEAR 画面
-    if (stageClear) {
+    // STAGE CLEAR 画面（エンディング中は gameLoop 側で処理するためスキップ）
+    if (stageClear && gameState !== 'ending') {
         ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -2014,6 +2023,7 @@ function restartGame() {
     midBossDefeated         = false;
     midBossDefeatedTime     = 0;
     midBossBonusAdded       = false;
+    endingStartTime         = 0;
 
     // --- 敵スポーンタイマーリセット ---
     lastEnemySpawnTime = 0;
@@ -2202,6 +2212,120 @@ function drawHowToPlayScreen() {
 
 
 // ============================================================
+// 8-B. エンディングシーケンス描画
+// ============================================================
+function drawEndingSequence() {
+    if (endingStartTime === 0) return;
+    const el = Date.now() - endingStartTime;   // elapsed ms
+    const cx = canvas.width  / 2;
+    const cy = canvas.height / 2;
+
+    // ── Flash (0-600ms): 白くフラッシュして演出の区切りを作る ──
+    if (el < 600) {
+        const fa = 1 - el / 600;
+        ctx.fillStyle = `rgba(255, 255, 255, ${fa * 0.95})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        return;
+    }
+
+    // ── 共通: 星の上に暗めのオーバーレイ ──
+    ctx.fillStyle = 'rgba(0, 0, 12, 0.75)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // ── MISSION COMPLETE (2000-5800ms) ──────────────────────────
+    if (el >= 2000 && el < 5800) {
+        let a = Math.min(1, (el - 2000) / 800);
+        if (el > 5000) a *= Math.max(0, 1 - (el - 5000) / 800);
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.textAlign   = 'center';
+
+        // 大テキスト
+        ctx.shadowBlur  = 55;
+        ctx.shadowColor = '#99ccff';
+        ctx.fillStyle   = '#ffffff';
+        ctx.font        = 'bold 54px monospace';
+        ctx.fillText('MISSION COMPLETE', cx, cy - 55);
+        ctx.shadowBlur  = 0;
+
+        // 装飾ライン
+        const lg = ctx.createLinearGradient(cx - 240, 0, cx + 240, 0);
+        lg.addColorStop(0,   'rgba(100, 180, 255, 0)');
+        lg.addColorStop(0.5, 'rgba(100, 180, 255, 0.55)');
+        lg.addColorStop(1,   'rgba(100, 180, 255, 0)');
+        ctx.strokeStyle = lg; ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - 240, cy - 32);
+        ctx.lineTo(cx + 240, cy - 32);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    // ── FINAL SCORE (5000-8100ms) ────────────────────────────────
+    if (el >= 5000 && el < 8100) {
+        let a = Math.min(1, (el - 5000) / 600);
+        if (el > 7500) a *= Math.max(0, 1 - (el - 7500) / 600);
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.textAlign   = 'center';
+        ctx.shadowBlur  = 18;
+        ctx.shadowColor = '#44aaff';
+        ctx.fillStyle   = '#88ccff';
+        ctx.font        = '22px monospace';
+        ctx.fillText('FINAL  SCORE', cx, cy - 30);
+        ctx.shadowBlur  = 24;
+        ctx.shadowColor = '#ffffff';
+        ctx.fillStyle   = '#ffffff';
+        ctx.font        = 'bold 50px monospace';
+        ctx.fillText(score.toLocaleString(), cx, cy + 36);
+        ctx.restore();
+    }
+
+    // ── Created by KENNY AI WORKS (7500-10500ms) ─────────────────
+    if (el >= 7500 && el < 10500) {
+        const fadeIn  = Math.min(1, (el - 7500) / 600);
+        const fadeOut = el > 10000 ? Math.max(0, 1 - (el - 10000) / 500) : 1;
+        ctx.save();
+        ctx.globalAlpha = fadeIn * fadeOut;
+
+        if (creditsLoaded) {
+            // 画像表示（credits.png）
+            const dw = 500;
+            const dh = Math.round(dw * creditsImage.height / creditsImage.width);
+            ctx.drawImage(creditsImage, cx - dw / 2, cy - dh / 2 + 55, dw, dh);
+        } else {
+            // フォールバック：キャンバス描画
+            ctx.textAlign   = 'center';
+            ctx.shadowBlur  = 22;
+            ctx.shadowColor = '#ff2222';
+            ctx.fillStyle   = 'rgba(255, 255, 255, 0.88)';
+            ctx.font        = '18px monospace';
+            ctx.fillText('Created by', cx, cy + 48);
+            ctx.shadowBlur  = 32;
+            ctx.shadowColor = '#ff3333';
+            ctx.fillStyle   = '#ff5555';
+            ctx.font        = 'bold 30px monospace';
+            ctx.fillText('KENNY AI WORKS', cx, cy + 92);
+        }
+        ctx.restore();
+    }
+
+    // ── PRESS ENTER TO TITLE (10000ms+) ─────────────────────────
+    if (el >= 10000) {
+        const t     = Date.now() * 0.002;
+        const alpha = 0.65 + Math.sin(t) * 0.35;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.textAlign   = 'center';
+        ctx.fillStyle   = '#c0d8ff';
+        ctx.font        = '18px monospace';
+        ctx.fillText('PRESS ENTER TO TITLE', cx, canvas.height - 26);
+        ctx.restore();
+    }
+}
+
+
+// ============================================================
 // 9. ゲームループ
 // ============================================================
 // requestAnimationFrame により、毎秒60回この関数が呼ばれる
@@ -2219,6 +2343,19 @@ function gameLoop() {
         drawStars();
         if (gameState === 'title')      drawTitleScreen();
         else                            drawHowToPlayScreen();
+        requestAnimationFrame(gameLoop);
+        return;
+    }
+
+    // エンディングシーケンス（ゲームロジックをスキップ、星・爆発のみ継続）
+    if (gameState === 'ending') {
+        updateStars();
+        updateExplosions();
+        ctx.fillStyle = '#00000e';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        drawStars();
+        drawExplosions();
+        drawEndingSequence();
         requestAnimationFrame(gameLoop);
         return;
     }
@@ -2247,9 +2384,11 @@ function gameLoop() {
             bossBonusAdded = true;
         }
 
-        // ボス撃破から一定時間後にSTAGE CLEARへ移行
+        // ボス撃破から一定時間後にエンディングへ移行
         if (bossDefeated && !stageClear && now - bossDefeatedTime >= STAGE_CLEAR_DELAY) {
-            stageClear = true;
+            stageClear      = true;
+            gameState       = 'ending';
+            endingStartTime = Date.now();
         }
 
         if (!stageClear) {
