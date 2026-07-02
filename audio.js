@@ -18,7 +18,6 @@ const AudioManager = (() => {
     // ── 音量設定 ────────────────────────────────────────────
     const BGM_VOLUME = 0.28;   // BGM 音量（SEより小さめ）
     const SE_VOLUME  = 0.62;   // SE 音量
-    const FADE_TIME  = 0.8;    // BGM フェード時間（秒）
 
     // ── BGM ファイル一覧 ─────────────────────────────────────
     // ファイルを差し替えるときはここのパスのファイルを置き換えてください。
@@ -47,9 +46,10 @@ const AudioManager = (() => {
     };
 
     // ── 内部状態 ─────────────────────────────────────────────
+    // currentBgmEl  : 現在再生中の Audio 要素（null = 再生なし）
+    // currentBgmKey : 現在再生中の BGM キー（重複起動防止）
     let currentBgmEl  = null;
     let currentBgmKey = null;
-    let fadeTimer     = null;
 
     // SE プリロード（new Audio() + load()）
     const seCache = {};
@@ -61,41 +61,27 @@ const AudioManager = (() => {
     }
 
     // ── BGM 再生 ─────────────────────────────────────────────
+    // 常に1曲だけ再生。切替時は旧BGMを即座に停止してから新BGMを開始する。
     function playBGM(key) {
         if (currentBgmKey === key) return;   // 同じ BGM は再起動しない
 
-        // 現在の BGM をフェードアウト
-        _clearFade();
-        if (currentBgmEl) {
-            const dying = currentBgmEl;
-            _fade(dying, dying.volume, 0, FADE_TIME, () => {
-                dying.pause();
-                dying.currentTime = 0;
-            });
-        }
+        // 旧BGMを即座に停止（多重再生防止）
+        _stopCurrent();
 
-        // 新しい BGM をフェードイン
         const src = BGM_FILES[key];
         if (!src) return;
+
         const el = new Audio(src);
         el.loop   = true;
-        el.volume = 0;
-        el.play().then(() => {
-            _fade(el, 0, BGM_VOLUME, FADE_TIME);
-        }).catch(() => { /* autoplay ポリシーによりブロック */ });
+        el.volume = BGM_VOLUME;
+        el.play().catch(() => { /* autoplay ポリシーによりブロック */ });
 
         currentBgmEl  = el;
         currentBgmKey = key;
     }
 
     function stopBGM() {
-        _clearFade();
-        if (currentBgmEl) {
-            currentBgmEl.pause();
-            currentBgmEl.currentTime = 0;
-            currentBgmEl  = null;
-            currentBgmKey = null;
-        }
+        _stopCurrent();
     }
 
     // ── SE 再生（重複再生対応: cloneNode） ──────────────────
@@ -110,27 +96,14 @@ const AudioManager = (() => {
         } catch (_) {}
     }
 
-    // ── フェードユーティリティ ───────────────────────────────
-    function _fade(el, from, to, duration, callback) {
-        _clearFade();
-        const steps    = 24;
-        const interval = (duration * 1000) / steps;
-        const delta    = (to - from) / steps;
-        let   step     = 0;
-        el.volume = Math.max(0, Math.min(1, from));
-        fadeTimer = setInterval(() => {
-            step++;
-            el.volume = Math.max(0, Math.min(1, from + delta * step));
-            if (step >= steps) {
-                _clearFade();
-                el.volume = Math.max(0, Math.min(1, to));
-                if (callback) callback();
-            }
-        }, interval);
-    }
-
-    function _clearFade() {
-        if (fadeTimer) { clearInterval(fadeTimer); fadeTimer = null; }
+    // ── 内部: 現在のBGMを即座に停止 ───────────────────────
+    function _stopCurrent() {
+        if (currentBgmEl) {
+            currentBgmEl.pause();
+            currentBgmEl.currentTime = 0;
+            currentBgmEl  = null;
+            currentBgmKey = null;
+        }
     }
 
     // ── 公開 API ─────────────────────────────────────────────
