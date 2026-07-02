@@ -159,6 +159,7 @@ function shootBeam() {
     const now = Date.now();
     if (now - lastShotTime < SHOT_INTERVAL) return; // 連射制限チェック
     lastShotTime = now;
+    AudioManager.playSE('shoot');
 
     const baseY = player.y - player.height / 2 - 5;
     const SPD   = 12;
@@ -185,6 +186,7 @@ function shootBeam() {
 // 5WAY 超太ビームを発射し、発動後 LEVEL 3 に戻す
 function shootSpecial() {
     if (powerLevel < 4) return;  // LEVEL 4 以外は無効
+    AudioManager.playSE('special');
 
     const baseY = player.y - player.height / 2 - 5;
     const SPD   = 13;
@@ -286,20 +288,27 @@ document.addEventListener('keydown', (e) => {
 
     // ── タイトル画面 ──────────────────────────────
     if (gameState === 'title') {
-        if (e.key === 'Enter')              { startGame(); }
-        if (e.key === 'h' || e.key === 'H') { gameState = 'howToPlay'; }
+        AudioManager.playBGM('title');   // 初回インタラクションでタイトルBGM開始
+        if (e.key === 'Enter')              { AudioManager.playSE('menuEnter'); startGame(); }
+        if (e.key === 'h' || e.key === 'H') { AudioManager.playSE('howToPlay'); gameState = 'howToPlay'; }
         return;
     }
 
     // ── HOW TO PLAY 画面 ──────────────────────────
     if (gameState === 'howToPlay') {
-        if (e.key === 'Escape') { gameState = 'title'; }
+        if (e.key === 'Escape') {
+            AudioManager.playSE('titleReturn');
+            AudioManager.playBGM('title');
+            gameState = 'title';
+        }
         return;
     }
 
     // ── プレイ中 ──────────────────────────────────
     // ENTER: GAME OVER / STAGE CLEAR → タイトルへ戻る
     if (e.key === 'Enter' && (gameOver || stageClear)) {
+        AudioManager.playSE('titleReturn');
+        AudioManager.playBGM('title');
         gameState = 'title';
         return;
     }
@@ -1553,6 +1562,7 @@ function checkCollisions() {
             const e = enemies[ei];
             if (isHit(b.x, b.y, b.width, b.height, e.x, e.y, e.width, e.height)) {
                 score += SCORE_PER_KILL;
+                AudioManager.playSE('enemyDestroy');
                 createExplosion(e.x, e.y);
                 if (Math.random() < ITEM_DROP_CHANCE) {
                     items.push({ x: e.x, y: e.y, radius: 10, speed: 1.2, pulse: 0 });
@@ -1566,6 +1576,7 @@ function checkCollisions() {
                         // Wave 1 完了 → 中ボスへ
                         gamePhase               = 'midBossWarning';
                         midBossWarningStartTime = Date.now();
+                        AudioManager.playBGM('boss');
                         enemies.length      = 0;
                         enemyBullets.length = 0;
                         if (!b.laser && !b.special) beams.splice(bi, 1);
@@ -1577,6 +1588,7 @@ function checkCollisions() {
                         // Wave 2 完了 → 最終ボスへ
                         gamePhase            = 'bossWarning';
                         bossWarningStartTime = Date.now();
+                        AudioManager.playBGM('boss');
                         enemies.length      = 0;
                         enemyBullets.length = 0;
                         if (!b.laser && !b.special) beams.splice(bi, 1);
@@ -1620,6 +1632,7 @@ function checkCollisions() {
                 beams.splice(bi, 1);
                 // SPECIALは4倍、LEVEL3レーザーは2倍、通常は1
                 boss.hp -= b.special ? 4 : b.laser ? 2 : 1;
+                AudioManager.playSE('bossHit');
                 createExplosion(b.x, b.y);
                 // SPECIALボーナス（最終ボス戦1回限り）
                 if (b.special && !bossSpecialBonusAdded) {
@@ -1633,6 +1646,7 @@ function checkCollisions() {
                     boss             = null;
                     bossDefeated     = true;
                     bossDefeatedTime = Date.now();
+                    AudioManager.playSE('finalbossDestroy');
                     bossBonusAdded   = false;  // ボーナス表示後に加算
                     enemies.length      = 0;
                     enemyBullets.length = 0;
@@ -1667,6 +1681,7 @@ function checkCollisions() {
                     enemyBullets.length   = 0;
                     midBossDefeated       = true;   // ボーナス表示開始
                     midBossDefeatedTime   = Date.now();
+                    AudioManager.playSE('midbossDestroy');
                     midBossBonusAdded     = false;
                     // gamePhase = 'stage2' はボーナス表示後に遅延実行
                 }
@@ -1685,6 +1700,7 @@ function checkCollisions() {
             items.splice(ii, 1);
             score += 300; // アイテム取得ボーナス
             if (powerLevel < MAX_POWER_LEVEL) powerLevel++;
+            AudioManager.playSE('powerup');
             createPickupEffect(player.x, player.y);
         }
     }
@@ -2017,8 +2033,12 @@ function drawUI() {
 
     // ゲームオーバー画面（段階フェーズ演出）
     if (gameOver) {
-        // 開始時刻を初回フレームで記録
-        if (gameOverTime === 0) gameOverTime = Date.now();
+        // 開始時刻を初回フレームで記録（BGM/SE は1回だけ）
+        if (gameOverTime === 0) {
+            gameOverTime = Date.now();
+            AudioManager.playBGM('gameover');
+            AudioManager.playSE('gameover');
+        }
         const el = Date.now() - gameOverTime;
         const cx = canvas.width / 2;
         const cy = canvas.height / 2;
@@ -2128,6 +2148,7 @@ function restartGame() {
 function startGame() {
     restartGame();
     gameState = 'playing';
+    AudioManager.playBGM('game');
 }
 
 
@@ -2457,6 +2478,7 @@ function gameLoop() {
             midBossBonusAdded  = true;
             midBossDefeated    = false;
             gamePhase          = 'stage2';
+            AudioManager.playBGM('game');  // stage2: ゲームBGMへ戻る
         }
 
         // 最終ボスボーナス遅延加算
@@ -2471,6 +2493,8 @@ function gameLoop() {
             stageClear      = true;
             gameState       = 'ending';
             endingStartTime = Date.now();
+            AudioManager.playBGM('clear');
+            AudioManager.playSE('clear');
         }
 
         if (!stageClear) {
