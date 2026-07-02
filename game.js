@@ -83,6 +83,7 @@ creditsImage.src = 'credits.png';
 
 // エンディングシーケンス開始時刻
 let endingStartTime = 0;
+let gameOverTime    = 0;   // GAME OVER演出の開始時刻
 // 接触後の無敵時間（連続ダメージ防止）
 let invincibleUntil = 0;
 const INVINCIBLE_DURATION = 1500; // 1.5秒間無敵
@@ -1968,29 +1969,58 @@ function drawUI() {
         ctx.textAlign = 'left';
     }
 
-    // ゲームオーバー画面
+    // ゲームオーバー画面（段階フェーズ演出）
     if (gameOver) {
-        // 暗い半透明オーバーレイ
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+        // 開始時刻を初回フレームで記録
+        if (gameOverTime === 0) gameOverTime = Date.now();
+        const el = Date.now() - gameOverTime;
+        const cx = canvas.width / 2;
+        const cy = canvas.height / 2;
+
+        // ── フェーズ1: 暗いオーバーレイ（0〜600ms でフェードイン）
+        const overlayAlpha = Math.min(0.72, (el / 600) * 0.72);
+        ctx.fillStyle = `rgba(0, 0, 0, ${overlayAlpha})`;
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-        // GAME OVER テキスト
-        ctx.fillStyle = '#ff3333';
-        ctx.font = 'bold 64px monospace';
+        ctx.save();
         ctx.textAlign = 'center';
-        ctx.fillText('GAME OVER', canvas.width / 2, canvas.height / 2 - 20);
 
-        // 最終スコア
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '24px monospace';
-        ctx.fillText('SCORE  ' + score.toLocaleString(), canvas.width / 2, canvas.height / 2 + 36);
+        // ── フェーズ2: GAME OVER（600〜1400ms でフェードイン）
+        if (el >= 600) {
+            const a = Math.min(1, (el - 600) / 800);
+            ctx.globalAlpha = a;
+            ctx.font = 'bold 72px monospace';
+            // 赤いグロー
+            ctx.shadowColor = '#ff2222';
+            ctx.shadowBlur  = 24;
+            ctx.fillStyle   = '#ff3333';
+            ctx.fillText('GAME OVER', cx, cy - 60);
+            ctx.shadowBlur  = 0;
+        }
 
-        // リスタート案内
-        ctx.fillStyle = 'rgba(255, 180, 180, 0.85)';
-        ctx.font = '16px monospace';
-        ctx.fillText('ENTER : Title   R : Restart', canvas.width / 2, canvas.height / 2 + 76);
+        // ── フェーズ3: FINAL SCORE（1400〜2200ms でフェードイン）
+        if (el >= 1400) {
+            const a = Math.min(1, (el - 1400) / 800);
+            ctx.globalAlpha = a;
+            ctx.font        = 'bold 20px monospace';
+            ctx.fillStyle   = '#aaaaaa';
+            ctx.fillText('FINAL SCORE', cx, cy + 10);
+            ctx.font        = 'bold 40px monospace';
+            ctx.fillStyle   = '#ffffff';
+            ctx.fillText(score.toLocaleString(), cx, cy + 58);
+        }
 
-        ctx.textAlign = 'left'; // 他の描画への影響をリセット
+        // ── フェーズ4: PRESS ENTER TO TITLE（2200ms〜、点滅）
+        if (el >= 2200) {
+            const t     = Date.now() * 0.002;
+            const blink = 0.55 + Math.sin(t) * 0.45;
+            ctx.globalAlpha = blink;
+            ctx.font        = '16px monospace';
+            ctx.fillStyle   = '#ffcccc';
+            ctx.fillText('PRESS ENTER TO TITLE', cx, cy + 116);
+        }
+
+        ctx.restore();
     }
 }
 
@@ -2003,6 +2033,7 @@ function restartGame() {
     score            = 0;
     lives            = 3;
     gameOver         = false;
+    gameOverTime     = 0;
     stageClear       = false;
     paused           = false;
     powerLevel       = 1;
