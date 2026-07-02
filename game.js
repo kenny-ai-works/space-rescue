@@ -140,6 +140,13 @@ let midBossBonusAdded      = false;   // 中ボススコア加算済みか
 let bossBonusAdded         = false;   // 最終ボススコア加算済みか
 const FINAL_BOSS_BONUS_DURATION = 1200; // 最終ボスボーナス表示時間(ms)
 
+// SPECIALボーナス
+let midBossSpecialBonusAdded  = false; // 中ボスSPECIAL加算済み
+let bossSpecialBonusAdded     = false; // 最終ボスSPECIAL加算済み
+let specialBonusText          = '';    // 表示テキスト
+let specialBonusTime          = 0;    // 表示開始時刻
+const SPECIAL_BONUS_DURATION  = 1400; // 表示時間(ms)
+
 
 // ============================================================
 // 4. ビーム（弾）の管理
@@ -1614,6 +1621,13 @@ function checkCollisions() {
                 // SPECIALは4倍、LEVEL3レーザーは2倍、通常は1
                 boss.hp -= b.special ? 4 : b.laser ? 2 : 1;
                 createExplosion(b.x, b.y);
+                // SPECIALボーナス（最終ボス戦1回限り）
+                if (b.special && !bossSpecialBonusAdded) {
+                    score += 2000;
+                    bossSpecialBonusAdded = true;
+                    specialBonusText = 'SPECIAL BONUS +2000';
+                    specialBonusTime = Date.now();
+                }
                 if (boss.hp <= 0) {
                     createBigExplosion(boss.x, boss.y, boss.width, boss.height);
                     boss             = null;
@@ -1638,6 +1652,13 @@ function checkCollisions() {
                 beams.splice(bi, 1);
                 midBoss.hp -= b.special ? 4 : b.laser ? 2 : 1;
                 createExplosion(b.x, b.y);
+                // SPECIALボーナス（中ボス戦1回限り）
+                if (b.special && !midBossSpecialBonusAdded) {
+                    score += 1000;
+                    midBossSpecialBonusAdded = true;
+                    specialBonusText = 'SPECIAL BONUS +1000';
+                    specialBonusTime = Date.now();
+                }
                 if (midBoss.hp <= 0) {
                     createBigExplosion(midBoss.x, midBoss.y, midBoss.width, midBoss.height);
                     midBoss               = null;
@@ -1810,6 +1831,31 @@ function drawBossBonus() {
     ctx.font        = 'bold 48px monospace';
     ctx.fillText(amount, canvas.width / 2, canvas.height / 2 + 38);
 
+    ctx.restore();
+}
+
+// SPECIALボーナステキスト表示
+function drawSpecialBonus() {
+    if (!specialBonusText || specialBonusTime === 0) return;
+    const el = Date.now() - specialBonusTime;
+    if (el > SPECIAL_BONUS_DURATION) return;
+
+    // 後半30%でフェードアウト
+    const fadeFrom = SPECIAL_BONUS_DURATION * 0.7;
+    let alpha = el > fadeFrom
+        ? 1 - (el - fadeFrom) / (SPECIAL_BONUS_DURATION - fadeFrom)
+        : 1;
+    alpha = Math.max(0, Math.min(1, alpha));
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.textAlign   = 'center';
+    ctx.font        = 'bold 20px monospace';
+    ctx.shadowColor = '#00ffcc';
+    ctx.shadowBlur  = 14;
+    ctx.fillStyle   = '#66ffdd';
+    // 画面上部（HPバーの下あたり）に小さく表示
+    ctx.fillText(specialBonusText, canvas.width / 2, 52);
     ctx.restore();
 }
 
@@ -2053,8 +2099,12 @@ function restartGame() {
     bossBonusAdded          = false;
     midBossDefeated         = false;
     midBossDefeatedTime     = 0;
-    midBossBonusAdded       = false;
-    endingStartTime         = 0;
+    midBossBonusAdded           = false;
+    midBossSpecialBonusAdded    = false;
+    bossSpecialBonusAdded       = false;
+    specialBonusText            = '';
+    specialBonusTime            = 0;
+    endingStartTime             = 0;
 
     // --- 敵スポーンタイマーリセット ---
     lastEnemySpawnTime = 0;
@@ -2469,7 +2519,8 @@ function gameLoop() {
     drawExplosions();      // 爆発エフェクト
     drawPickupEffects();   // 取得エフェクト
     drawPlayer();          // プレイヤー（一番手前）
-    drawBossBonus();       // ボーナステキスト（UI手前に重ねる）
+    drawBossBonus();       // ボス撃破ボーナステキスト
+    drawSpecialBonus();    // SPECIALボーナステキスト
     drawUI();              // UIは常に最前面
 
     // WARNING は全要素の上に重ねて表示
