@@ -2259,8 +2259,8 @@ function drawHowToPlayScreen() {
     const rows = [
         ['← → ↑ ↓',  'Move'],
         ['SPACE',      'Shoot'],
+        ['X',          'SPECIAL (LEVEL 4)'],
         ['P',          'Pause / Resume'],
-        ['R',          'Restart (Game Over / Clear)'],
     ];
     ctx.font = '19px monospace';
     rows.forEach(([key, desc], i) => {
@@ -2275,8 +2275,9 @@ function drawHowToPlayScreen() {
 
     // ヒント
     const tips = [
-        'Collect Power Items to level up your weapon',
-        'Defeat the Mid Boss, then the Final Boss!',
+        'Collect Power Items to level up your weapon.',
+        'LEVEL 4 unlocks SPECIAL attack.',
+        'Defeat the Mid Boss and Final Boss!',
     ];
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(160, 200, 255, 0.75)';
@@ -2286,7 +2287,7 @@ function drawHowToPlayScreen() {
     // ESC で戻る
     ctx.fillStyle = 'rgba(130, 170, 255, 0.60)';
     ctx.font      = '15px monospace';
-    ctx.fillText('Press ESC to Return', cx, cy + 140);
+    ctx.fillText('Press ESC to Return to Title', cx, cy + 152);
 
     ctx.restore();
 }
