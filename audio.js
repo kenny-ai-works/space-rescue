@@ -18,7 +18,7 @@ const AudioManager = (() => {
     // ── 音量設定 ────────────────────────────────────────────
     const BGM_VOLUME      = 0.28;   // 標準BGM音量（title / boss / gameover）
     const GAME_BGM_VOLUME = 0.38;   // 通常ステージBGMのみ少し大きめ
-    const CLEAR_BGM_VOLUME = 0.38;  // GAME CLEAR BGM（ループなし・1回再生）
+    const CLEAR_BGM_VOLUME = 0.43;  // GAME CLEAR BGM（ループなし・1回再生）
     const SE_VOLUME       = 0.62;   // SE 音量
 
     // ── BGM ファイル一覧 ─────────────────────────────────────
