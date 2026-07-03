@@ -16,8 +16,9 @@
 const AudioManager = (() => {
 
     // ── 音量設定 ────────────────────────────────────────────
-    const BGM_VOLUME      = 0.28;   // 標準BGM音量（title / boss / clear / gameover）
+    const BGM_VOLUME      = 0.28;   // 標準BGM音量（title / boss / gameover）
     const GAME_BGM_VOLUME = 0.38;   // 通常ステージBGMのみ少し大きめ
+    const CLEAR_BGM_VOLUME = 0.34;  // GAME CLEAR BGM（標準より約20%UP）
     const SE_VOLUME       = 0.62;   // SE 音量
 
     // ── BGM ファイル一覧 ─────────────────────────────────────
@@ -67,7 +68,9 @@ const AudioManager = (() => {
 
         const el = new Audio(src);
         el.loop   = true;
-        el.volume = (key === 'game') ? GAME_BGM_VOLUME : BGM_VOLUME;
+        el.volume = key === 'game'  ? GAME_BGM_VOLUME  :
+                    key === 'clear' ? CLEAR_BGM_VOLUME :
+                    BGM_VOLUME;
         el.play().catch(() => { /* autoplay ポリシーによりブロック */ });
 
         currentBgmEl  = el;
