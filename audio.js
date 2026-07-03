@@ -44,6 +44,7 @@ const AudioManager = (() => {
         menuEnter:        'assets/audio/se_menu_enter.wav',
         howToPlay:        'assets/audio/se_howtoplay.wav',
         titleReturn:      'assets/audio/se_title_return.wav',
+        playerDamage:     'assets/audio/se_player_damage.wav',
     };
 
     // ── 内部状態 ─────────────────────────────────────────────
