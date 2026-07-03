@@ -17,7 +17,7 @@ const AudioManager = (() => {
 
     // ── 音量設定 ────────────────────────────────────────────
     const BGM_VOLUME      = 0.28;   // 標準BGM音量（title / boss / clear / gameover）
-    const GAME_BGM_VOLUME = 0.38;   // 通常ステージBGMのみ少し大きめ（±35%UP）
+    const GAME_BGM_VOLUME = 0.38;   // 通常ステージBGMのみ少し大きめ
     const SE_VOLUME       = 0.62;   // SE 音量
 
     // ── BGM ファイル一覧 ─────────────────────────────────────
@@ -46,61 +46,31 @@ const AudioManager = (() => {
         titleReturn:      'assets/audio/se_title_return.wav',
     };
 
-    // ── Web Audio API（BGM: シームレスループ） ──────────────
-    // AudioBufferSourceNode.loop = true はギャップなしでループする。
-    // HTML Audio の loop はブラウザ依存で数ms のギャップが入る場合がある。
-    let audioCtx      = null;   // AudioContext（初回インタラクションで生成）
-    let bgmSource     = null;   // AudioBufferSourceNode
-    let bgmGain       = null;   // GainNode
-    let currentBgmKey = null;   // 現在再生中のキー
-    const bgmBuffers  = {};     // デコード済み AudioBuffer のキャッシュ
+    // ── 内部状態 ─────────────────────────────────────────────
+    // currentBgmEl  : 現在再生中の Audio 要素（null = 再生なし）
+    // currentBgmKey : 現在再生中のキー（重複起動防止）
+    let currentBgmEl  = null;
+    let currentBgmKey = null;
 
-    function _getCtx() {
-        if (!audioCtx) {
-            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        }
-        return audioCtx;
-    }
-
-    async function _loadBuffer(key) {
-        if (bgmBuffers[key]) return bgmBuffers[key];     // キャッシュ済みなら即返す
-        const src = BGM_FILES[key];
-        if (!src) return null;
-        const res = await fetch(src);
-        const ab  = await res.arrayBuffer();
-        const buf = await _getCtx().decodeAudioData(ab);
-        bgmBuffers[key] = buf;
-        return buf;
-    }
-
-    // ── BGM 再生（非同期・シームレスループ） ────────────────
-    async function playBGM(key) {
+    // ── BGM 再生（HTML Audio / loop = true） ────────────────
+    // fetch() はローカルファイル(file://)で動作しないため Web Audio API は使わず
+    // HTML Audio の loop プロパティでループ再生する。
+    // 切替時は旧BGMを即座に停止して多重再生を防ぐ。
+    function playBGM(key) {
         if (currentBgmKey === key) return;   // 同じ BGM は再起動しない
 
-        _stopCurrent();          // 旧BGMを即座に停止
-        currentBgmKey = key;    // await前に確定（後続呼び出しのキャンセル判定用）
+        _stopCurrent();   // 旧BGMを即座に停止
 
-        try {
-            const ctx = _getCtx();
-            if (ctx.state === 'suspended') await ctx.resume();
+        const src = BGM_FILES[key];
+        if (!src) return;
 
-            const buf = await _loadBuffer(key);
-            if (!buf || currentBgmKey !== key) return;  // 切替済みなら破棄
+        const el = new Audio(src);
+        el.loop   = true;
+        el.volume = (key === 'game') ? GAME_BGM_VOLUME : BGM_VOLUME;
+        el.play().catch(() => { /* autoplay ポリシーによりブロック */ });
 
-            // GainNode（音量制御）
-            bgmGain = ctx.createGain();
-            bgmGain.gain.value = (key === 'game') ? GAME_BGM_VOLUME : BGM_VOLUME;
-            bgmGain.connect(ctx.destination);
-
-            // BufferSource（ギャップなしループ）
-            bgmSource        = ctx.createBufferSource();
-            bgmSource.buffer = buf;
-            bgmSource.loop   = true;
-            bgmSource.connect(bgmGain);
-            bgmSource.start(0);
-        } catch (_) {
-            currentBgmKey = null;
-        }
+        currentBgmEl  = el;
+        currentBgmKey = key;
     }
 
     function stopBGM() {
@@ -109,16 +79,12 @@ const AudioManager = (() => {
 
     // ── 内部: 現在のBGMを即座に停止 ────────────────────────
     function _stopCurrent() {
-        if (bgmSource) {
-            try { bgmSource.stop(0); }   catch (_) {}
-            try { bgmSource.disconnect(); } catch (_) {}
-            bgmSource = null;
+        if (currentBgmEl) {
+            currentBgmEl.pause();
+            currentBgmEl.currentTime = 0;
+            currentBgmEl  = null;
+            currentBgmKey = null;
         }
-        if (bgmGain) {
-            try { bgmGain.disconnect(); } catch (_) {}
-            bgmGain = null;
-        }
-        currentBgmKey = null;
     }
 
     // ── SE 再生（HTML Audio / cloneNode で重複再生対応） ────
