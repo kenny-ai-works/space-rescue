@@ -2002,7 +2002,7 @@ function drawUI() {
     // 操作説明（画面下）
     ctx.fillStyle = 'rgba(150, 200, 255, 0.6)';
     ctx.font = '13px monospace';
-    ctx.fillText('← → ↑ ↓ : 移動    SPACE : ビーム発射', 12, canvas.height - 12);
+    ctx.fillText('← → ↑ ↓ : Move    SPACE : Fire', 12, canvas.height - 12);
 
     // SPECIAL READY 表示（LEVEL 4 のみ・右下・発光点滅）
     if (powerLevel >= 4) {
