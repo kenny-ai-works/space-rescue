@@ -147,6 +147,19 @@ let specialBonusText          = '';    // 表示テキスト
 let specialBonusTime          = 0;    // 表示開始時刻
 const SPECIAL_BONUS_DURATION  = 1400; // 表示時間(ms)
 
+// ── ステージ管理（STAGE 1 → STAGE 2）──
+// currentStage: 1 = 従来のStage1 / 2 = 新規Stage2（ネビュラゾーン）
+// Stage1最終ボス撃破後、gamePhase='stageTransition' の遷移演出を挟んで
+// currentStage=2 / gamePhase='stage' から Stage2 が始まる。
+// Stage2最終ボス撃破後は従来どおりエンディングへ。
+let currentStage = 1;
+const STAGE_TRANSITION_DURATION = 5600; // 遷移演出の全長(ms)
+let stageTransitionStart = 0;           // 遷移演出の開始時刻
+let warpFactor = 1;                     // ワープ演出用（星・塵の加速倍率）
+
+// Stage2 爆発パレット（紫〜マゼンタ系）
+const S2_EXPLOSION_COLORS = ['#ffffff', '#ccaaff', '#aa66ff', '#7744ff', '#ff44cc'];
+
 
 // ============================================================
 // 4. ビーム（弾）の管理
@@ -227,6 +240,39 @@ let lastEnemySpawnTime = 0;
 function spawnEnemy() {
     const w = 48;
     const h = 40;
+
+    // ── STAGE 2 の敵 ─────────────────────────────
+    // wave1(gamePhase 'stage')  : レイダー（高速サイン波＋狙い撃ちプラズマ）
+    // wave2(gamePhase 'stage2') : レイダー60% / ハンター40%（プレイヤーX追尾）
+    if (currentStage === 2) {
+        const isHunter = gamePhase === 'stage2' && Math.random() < 0.4;
+        if (isHunter) {
+            enemies.push({
+                x: Math.random() * (canvas.width - w) + w / 2,
+                y: -h,
+                width: w, height: h,
+                speed: 1.6,
+                s2: true, type: 'hunter',
+                shotInterval: 1900,
+                lastShotTime: Date.now() + Math.random() * 1200
+            });
+        } else {
+            const waveAmp   = 26 + Math.random() * 22;
+            const waveFreq  = 0.001 + Math.random() * 0.001;
+            const wavePhase = Math.random() * Math.PI * 2;
+            const baseX = w / 2 + waveAmp + Math.random() * (canvas.width - w - waveAmp * 2);
+            enemies.push({
+                x: baseX, y: -h,
+                baseX, waveAmp, waveFreq, wavePhase,
+                width: w, height: h,
+                speed: gamePhase === 'stage2' ? 1.9 : 1.7,
+                s2: true, type: 'raider',
+                shotInterval: 2000,
+                lastShotTime: Date.now() + Math.random() * 1500
+            });
+        }
+        return;
+    }
 
     if (gamePhase === 'stage2') {
         // Wave 2：左右にサイン波で揺れる
@@ -325,7 +371,8 @@ document.addEventListener('keydown', (e) => {
 
     // ESCキー：ポーズ中にタイトルへ戻る
     if (e.key === 'Escape' && paused) {
-        paused = false;
+        paused     = false;
+        warpFactor = 1;   // 遷移演出中に戻った場合のワープ解除
         AudioManager.playSE('titleReturn');
         AudioManager.playBGM('title');
         gameState = 'title';
@@ -342,9 +389,10 @@ document.addEventListener('keyup', (e) => {
 // ============================================================
 
 // 星を下に流す（宇宙を飛んでいる演出）
+// warpFactor > 1 のときはステージ遷移のワープ加速
 function updateStars() {
     stars.forEach(star => {
-        star.y += star.speed;
+        star.y += star.speed * warpFactor;
         // 画面下を出たら上に戻す
         if (star.y > canvas.height) {
             star.y = 0;
@@ -357,12 +405,94 @@ function updateStars() {
 }
 
 function drawStars() {
+    const streak = warpFactor > 1.05;   // ワープ中は星をラインに引き伸ばす
     stars.forEach(star => {
-        ctx.fillStyle = `rgba(255, 255, 255, ${star.brightness})`;
-        ctx.beginPath();
-        ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
-        ctx.fill();
+        if (streak) {
+            const len = star.speed * warpFactor * 1.8;
+            ctx.strokeStyle = `rgba(200, 220, 255, ${star.brightness * 0.9})`;
+            ctx.lineWidth   = star.size * 0.8;
+            ctx.beginPath();
+            ctx.moveTo(star.x, star.y - len);
+            ctx.lineTo(star.x, star.y);
+            ctx.stroke();
+        } else {
+            ctx.fillStyle = `rgba(255, 255, 255, ${star.brightness})`;
+            ctx.beginPath();
+            ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+            ctx.fill();
+        }
     });
+}
+
+
+// ============================================================
+// 6-A-2. STAGE 2 背景（ネビュラ雲・宇宙塵）
+// ============================================================
+// ネビュラ雲：ゆっくり流れる大きなラジアルグラデーション（奥行き演出）
+// 宇宙塵    ：手前を高速で流れる細いライン（スピード感・粒子感）
+const nebulaClouds = [];
+const NEBULA_COLORS = [[150, 60, 255], [60, 120, 255], [255, 60, 180], [40, 200, 255]];
+for (let i = 0; i < 6; i++) {
+    nebulaClouds.push({
+        x: Math.random() * 800,
+        y: Math.random() * 600,
+        r: 140 + Math.random() * 160,
+        c: NEBULA_COLORS[i % NEBULA_COLORS.length],
+        a: 0.05 + Math.random() * 0.07,
+        vy: 0.15 + Math.random() * 0.2
+    });
+}
+
+const dust = [];
+for (let i = 0; i < 40; i++) {
+    dust.push({
+        x: Math.random() * 800,
+        y: Math.random() * 600,
+        len: 6 + Math.random() * 10,
+        speed: 3 + Math.random() * 4,
+        a: 0.12 + Math.random() * 0.2,
+        hue: Math.random() < 0.5 ? '180,220,255' : '210,160,255'
+    });
+}
+
+function updateNebulaAndDust() {
+    nebulaClouds.forEach(n => {
+        n.y += n.vy * warpFactor;
+        if (n.y - n.r > canvas.height) {
+            n.y = -n.r;
+            n.x = Math.random() * canvas.width;
+        }
+    });
+    dust.forEach(d => {
+        d.y += d.speed * warpFactor;
+        if (d.y > canvas.height + d.len) {
+            d.y = -d.len;
+            d.x = Math.random() * canvas.width;
+        }
+    });
+}
+
+function drawNebula() {
+    nebulaClouds.forEach(n => {
+        const g = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.r);
+        g.addColorStop(0, `rgba(${n.c[0]},${n.c[1]},${n.c[2]},${n.a})`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(n.x - n.r, n.y - n.r, n.r * 2, n.r * 2);
+    });
+}
+
+function drawDust() {
+    ctx.save();
+    ctx.lineWidth = 1;
+    dust.forEach(d => {
+        ctx.strokeStyle = `rgba(${d.hue},${d.a})`;
+        ctx.beginPath();
+        ctx.moveTo(d.x, d.y);
+        ctx.lineTo(d.x, d.y - d.len * (warpFactor > 1.05 ? warpFactor * 0.5 : 1));
+        ctx.stroke();
+    });
+    ctx.restore();
 }
 
 
@@ -652,8 +782,9 @@ function drawBeams() {
 // ============================================================
 
 function updateEnemies(now) {
-    // stage / stage2 フェーズのみ新しい敵を出現させる
-    if ((gamePhase === 'stage' || gamePhase === 'stage2') && now - lastEnemySpawnTime > ENEMY_SPAWN_INTERVAL) {
+    // stage / stage2 フェーズのみ新しい敵を出現させる（Stage2は出現間隔短め）
+    const spawnInterval = currentStage === 2 ? 1500 : ENEMY_SPAWN_INTERVAL;
+    if ((gamePhase === 'stage' || gamePhase === 'stage2') && now - lastEnemySpawnTime > spawnInterval) {
         spawnEnemy();
         lastEnemySpawnTime = now;
     }
@@ -671,13 +802,32 @@ function updateEnemies(now) {
             en.x = Math.max(en.width / 2, Math.min(canvas.width - en.width / 2, en.x));
         }
 
+        // STAGE 2 ハンター：プレイヤーのX座標へ緩やかに追尾
+        if (en.type === 'hunter') {
+            en.x += (player.x - en.x) * 0.012;
+            en.x = Math.max(en.width / 2, Math.min(canvas.width - en.width / 2, en.x));
+        }
+
         if (en.y > canvas.height + 60) {
             enemies.splice(i, 1);
             continue;
         }
         // 発射タイミングチェック（画面内に入ってから撃つ）
-        if (en.y > 0 && now - en.lastShotTime > ENEMY_SHOT_INTERVAL) {
-            if (en.waveAmp !== undefined) {
+        if (en.y > 0 && now - en.lastShotTime > (en.shotInterval || ENEMY_SHOT_INTERVAL)) {
+            if (en.s2) {
+                // STAGE 2：プレイヤー狙いのプラズマオーブ
+                const dx   = player.x - en.x;
+                const dy   = player.y - en.y;
+                const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+                const spd  = 3.0;
+                enemyBullets.push({
+                    x: en.x, y: en.y + en.height / 2,
+                    width: 9, height: 9,
+                    vx: (dx / dist) * spd,
+                    vy: (dy / dist) * spd,
+                    plasma: true
+                });
+            } else if (en.waveAmp !== undefined) {
                 // Wave 2：プレイヤーの現在位置を狙って発射
                 const dx   = player.x - en.x;
                 const dy   = player.y - en.y;
@@ -705,7 +855,75 @@ function updateEnemies(now) {
     }
 }
 
+// STAGE 2 敵ビジュアル（ダート型・紫／マゼンタ発光・残像付き）
+function drawEnemy2(e) {
+    const { x, y, width, height, type } = e;
+    ctx.save();
+
+    // --- 残像（進行方向の逆側に薄いシルエット）---
+    ctx.globalAlpha = 0.20;
+    ctx.fillStyle = type === 'hunter' ? '#ff44cc' : '#8844ff';
+    ctx.beginPath();
+    ctx.moveTo(x,             y + height / 2 - 14);
+    ctx.lineTo(x + width / 3, y - height / 2 - 10);
+    ctx.lineTo(x - width / 3, y - height / 2 - 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // --- 機体本体（下向きの鋭角ダート型）---
+    const grad = ctx.createLinearGradient(x, y - height / 2, x, y + height / 2);
+    if (type === 'hunter') {
+        grad.addColorStop(0, '#3a1030');
+        grad.addColorStop(1, '#1a0518');
+    } else {
+        grad.addColorStop(0, '#241040');
+        grad.addColorStop(1, '#0e0520');
+    }
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(x,             y + height / 2);   // 下先端
+    ctx.lineTo(x + width / 2, y - height / 6);
+    ctx.lineTo(x + width / 4, y - height / 2);
+    ctx.lineTo(x - width / 4, y - height / 2);
+    ctx.lineTo(x - width / 2, y - height / 6);
+    ctx.closePath();
+    ctx.fill();
+
+    // 発光輪郭
+    const edge = type === 'hunter' ? '#ff44cc' : '#9955ff';
+    ctx.shadowBlur = 10; ctx.shadowColor = edge;
+    ctx.strokeStyle = edge; ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // 中央発光コア
+    ctx.shadowBlur = 12; ctx.shadowColor = edge;
+    ctx.fillStyle = type === 'hunter' ? '#ff88dd' : '#bb88ff';
+    ctx.beginPath(); ctx.arc(x, y - 2, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(x, y - 2, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // エンジングロー（上部）
+    const fl = 10 + Math.random() * 8;
+    const eg = ctx.createLinearGradient(x, y - height / 2, x, y - height / 2 - fl);
+    eg.addColorStop(0, type === 'hunter' ? 'rgba(255,80,200,0.85)' : 'rgba(140,80,255,0.85)');
+    eg.addColorStop(1, 'rgba(60,0,120,0)');
+    ctx.fillStyle = eg;
+    ctx.beginPath();
+    ctx.moveTo(x - 7, y - height / 2 + 2);
+    ctx.lineTo(x,     y - height / 2 - fl);
+    ctx.lineTo(x + 7, y - height / 2 + 2);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+}
+
 function drawEnemy(e) {
+    if (e.s2) { drawEnemy2(e); return; }
+
     const { x, y, width, height } = e;
 
     ctx.save();
@@ -807,7 +1025,17 @@ function drawEnemyBullets() {
     enemyBullets.forEach(b => {
         ctx.save();
 
-        if (b.aimed) {
+        if (b.plasma) {
+            // STAGE 2 プラズマオーブ（紫発光の球体）
+            ctx.shadowBlur  = 16;
+            ctx.shadowColor = '#cc66ff';
+            const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, 7);
+            g.addColorStop(0,   '#ffffff');
+            g.addColorStop(0.4, '#dd99ff');
+            g.addColorStop(1,   'rgba(120, 40, 220, 0)');
+            ctx.fillStyle = g;
+            ctx.beginPath(); ctx.arc(b.x, b.y, 7, 0, Math.PI * 2); ctx.fill();
+        } else if (b.aimed) {
             // Wave 2 狙い撃ち弾（オレンジ）
             ctx.shadowBlur  = 14;
             ctx.shadowColor = '#ff8800';
@@ -925,15 +1153,15 @@ function drawPickupEffects() {
 // 各パーティクルは広がりながらフェードアウトする
 const explosions = [];
 
-function createExplosion(x, y) {
+function createExplosion(x, y, palette) {
     // パーティクル過剰生成によるパフォーマンス低下を防ぐ上限
     if (explosions.length > 300) return;
     const PARTICLE_COUNT = 12;
     for (let i = 0; i < PARTICLE_COUNT; i++) {
         const angle  = (Math.PI * 2 / PARTICLE_COUNT) * i + Math.random() * 0.3;
         const speed  = 1.5 + Math.random() * 3;
-        // 色はオレンジ〜黄色〜白のどれかをランダムに
-        const colors = ['#ffffff', '#ffee66', '#ffaa22', '#ff6600', '#ff3300'];
+        // 色はオレンジ〜黄色〜白のどれかをランダムに（palette指定で差し替え可）
+        const colors = palette || ['#ffffff', '#ffee66', '#ffaa22', '#ff6600', '#ff3300'];
         explosions.push({
             x,
             y,
@@ -960,11 +1188,11 @@ function updateExplosions() {
 }
 
 // ボス撃破時の大爆発（複数の爆発を一気に生成）
-function createBigExplosion(x, y, w, h) {
+function createBigExplosion(x, y, w, h, palette) {
     for (let i = 0; i < 14; i++) {
         const ex = x + (Math.random() - 0.5) * w * 1.2;
         const ey = y + (Math.random() - 0.5) * h * 1.2;
-        createExplosion(ex, ey);
+        createExplosion(ex, ey, palette);
     }
 }
 
@@ -993,6 +1221,29 @@ const BOSS_SHOT_INTERVAL = 2000; // 2秒に1発
 // ============================================================
 
 function spawnBoss() {
+    // ── STAGE 2 最終ボス「NEBULA DREADNOUGHT」──
+    // コア狙い撃ちの仕様は Stage1 と同じ。攻撃は5WAY扇と狙い3連の交互。
+    if (currentStage === 2) {
+        boss = {
+            x:            canvas.width / 2,
+            y:            -120,
+            width:        180,
+            height:       110,
+            speed:        0.55,
+            targetY:      140,
+            arrived:      false,
+            vx:           0.9,
+            movePhase:    0,
+            volley:       0,     // 攻撃パターン交互切替カウンタ
+            s2:           true,
+            hp:           40,
+            maxHp:        40,
+            shotInterval: 1700,
+            lastShotTime: Date.now() + 2000
+        };
+        return;
+    }
+
     boss = {
         x:            canvas.width / 2,
         y:            -110,
@@ -1039,28 +1290,185 @@ function updateBoss() {
         boss.movePhase += 0.007;
         boss.y = boss.targetY + Math.sin(boss.movePhase) * 55;
 
-        // --- 5WAY弾発射 ---
+        // --- 弾発射 ---
         const now = Date.now();
-        if (now - boss.lastShotTime >= BOSS_SHOT_INTERVAL) {
-            const spd     = 2.5;
-            const angles  = [-30, 0, 30]; // 真下を0°として左右に扇状（3WAY）
-            const bBase   = { y: boss.y + boss.height / 2, width: 10, height: 20 };
-            angles.forEach(deg => {
-                const rad = deg * Math.PI / 180;
-                bossBullets.push({
-                    ...bBase,
-                    x:  boss.x,
-                    vx: Math.sin(rad) * spd,
-                    vy: Math.cos(rad) * spd
+        if (now - boss.lastShotTime >= (boss.shotInterval || BOSS_SHOT_INTERVAL)) {
+            if (boss.s2) {
+                // STAGE 2：5WAY扇状プラズマ ⇔ プレイヤー狙い3連プラズマ の交互
+                if (boss.volley % 2 === 0) {
+                    [-40, -20, 0, 20, 40].forEach(deg => {
+                        const rad = deg * Math.PI / 180, spd = 2.6;
+                        bossBullets.push({
+                            x: boss.x, y: boss.y + boss.height / 2,
+                            width: 11, height: 11,
+                            vx: Math.sin(rad) * spd,
+                            vy: Math.cos(rad) * spd,
+                            plasma: true
+                        });
+                    });
+                } else {
+                    const dx   = player.x - boss.x;
+                    const dy   = player.y - boss.y;
+                    const base = Math.atan2(dy, dx);
+                    [-0.18, 0, 0.18].forEach(off => {
+                        const spd = 3.1;
+                        bossBullets.push({
+                            x: boss.x, y: boss.y + boss.height / 2,
+                            width: 11, height: 11,
+                            vx: Math.cos(base + off) * spd,
+                            vy: Math.sin(base + off) * spd,
+                            plasma: true
+                        });
+                    });
+                }
+                boss.volley++;
+            } else {
+                // STAGE 1：扇状3WAY
+                const spd     = 2.5;
+                const angles  = [-30, 0, 30]; // 真下を0°として左右に扇状（3WAY）
+                const bBase   = { y: boss.y + boss.height / 2, width: 10, height: 20 };
+                angles.forEach(deg => {
+                    const rad = deg * Math.PI / 180;
+                    bossBullets.push({
+                        ...bBase,
+                        x:  boss.x,
+                        vx: Math.sin(rad) * spd,
+                        vy: Math.cos(rad) * spd
+                    });
                 });
-            });
+            }
             boss.lastShotTime = now;
         }
     }
 }
 
+// STAGE 2 最終ボス「NEBULA DREADNOUGHT」ビジュアル
+// 深紫の広翼ドレッドノート＋シアンの脈動コア＋回転エネルギーリング
+function drawBoss2() {
+    const { x, y } = boss;
+    const t = Date.now() * 0.003;
+    ctx.save();
+
+    const HW  = 160;  // 視覚的な半幅
+    const TOP = 56;   // 上方向の高さ
+    const BOT = 48;   // 下方向の高さ
+
+    // L0: エンジングロー（4基・シアン）
+    const engXs = [x - 110, x - 40, x + 40, x + 110];
+    ctx.fillStyle = '#0a0518';
+    engXs.forEach(ex => ctx.fillRect(ex - 12, y + BOT - 14, 24, 14));
+    ctx.shadowBlur = 16; ctx.shadowColor = '#44ccff';
+    ctx.fillStyle  = '#2288cc';
+    engXs.forEach(ex => ctx.fillRect(ex - 12, y + BOT - 5, 24, 5));
+    ctx.shadowBlur = 0;
+
+    // L1: 全体シルエット（広翼・深紫）
+    const sil = ctx.createLinearGradient(x - HW, y, x + HW, y);
+    sil.addColorStop(0,   '#0c0518');
+    sil.addColorStop(0.2, '#1c0c34');
+    sil.addColorStop(0.5, '#261444');
+    sil.addColorStop(0.8, '#1c0c34');
+    sil.addColorStop(1,   '#0c0518');
+    ctx.fillStyle = sil;
+    ctx.beginPath();
+    ctx.moveTo(x - HW + 14, y - 20);
+    ctx.lineTo(x - HW,      y + 2);
+    ctx.lineTo(x - HW + 6,  y + 30);
+    ctx.lineTo(x - HW + 22, y + BOT);
+    ctx.lineTo(x - 40,      y + BOT);
+    ctx.lineTo(x - 20,      y + BOT + 8);
+    ctx.lineTo(x + 20,      y + BOT + 8);
+    ctx.lineTo(x + 40,      y + BOT);
+    ctx.lineTo(x + HW - 22, y + BOT);
+    ctx.lineTo(x + HW - 6,  y + 30);
+    ctx.lineTo(x + HW,      y + 2);
+    ctx.lineTo(x + HW - 14, y - 20);
+    ctx.lineTo(x + 52,      y - TOP + 16);
+    ctx.lineTo(x + 24,      y - TOP);
+    ctx.lineTo(x - 24,      y - TOP);
+    ctx.lineTo(x - 52,      y - TOP + 16);
+    ctx.closePath();
+    ctx.fill();
+
+    // 輪郭（紫発光アウトライン）
+    ctx.shadowBlur = 16; ctx.shadowColor = '#cc22ff';
+    ctx.strokeStyle = '#8833cc'; ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // L2: 翼の発光ストライプ（マゼンタ→シアン グラデーション）
+    [-1, 1].forEach(side => {
+        const g = ctx.createLinearGradient(x + side * 60, y, x + side * HW, y);
+        g.addColorStop(0, 'rgba(255, 60, 220, 0.85)');
+        g.addColorStop(1, 'rgba(60, 200, 255, 0.15)');
+        ctx.shadowBlur = 10; ctx.shadowColor = '#ff44dd';
+        ctx.fillStyle = g;
+        [y - 8, y + 6, y + 20].forEach(sy => {
+            const sx = side === -1 ? x - HW + 8 : x + 60;
+            ctx.fillRect(sx, sy, HW - 68, 4);
+        });
+    });
+    ctx.shadowBlur = 0;
+
+    // L3: 中央ハル（八角形）
+    const hull = ctx.createLinearGradient(x, y - TOP, x, y + BOT);
+    hull.addColorStop(0,   '#38185c');
+    hull.addColorStop(0.5, '#241040');
+    hull.addColorStop(1,   '#120824');
+    ctx.fillStyle = hull;
+    ctx.beginPath();
+    ctx.moveTo(x - 20, y - TOP);
+    ctx.lineTo(x + 20, y - TOP);
+    ctx.lineTo(x + 56, y - TOP + 22);
+    ctx.lineTo(x + 60, y + BOT - 18);
+    ctx.lineTo(x + 38, y + BOT);
+    ctx.lineTo(x - 38, y + BOT);
+    ctx.lineTo(x - 60, y + BOT - 18);
+    ctx.lineTo(x - 56, y - TOP + 22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 22; ctx.shadowColor = '#dd33ff';
+    ctx.strokeStyle = '#aa33dd'; ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // L4: ブリッジタワー
+    ctx.fillStyle = '#2a1248';
+    ctx.fillRect(x - 18, y - TOP - 12, 36, 14);
+    ctx.fillRect(x - 10, y - TOP - 24, 20, 13);
+    ctx.strokeStyle = 'rgba(200, 80, 255, 0.6)'; ctx.lineWidth = 1;
+    ctx.strokeRect(x - 18, y - TOP - 12, 36, 14);
+    ctx.strokeRect(x - 10, y - TOP - 24, 20, 13);
+
+    // L5: 回転エネルギーリング（コアの周囲・2本が逆回転）
+    ctx.shadowBlur = 18; ctx.shadowColor = '#44eeff';
+    ctx.strokeStyle = `rgba(80, 220, 255, ${0.5 + Math.sin(t * 2) * 0.25})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 30, 12, t, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(x, y, 30, 12, -t + 1.2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // L6: コア（シアン脈動・判定は Stage1 と同じ中心14px）
+    const pr = 16 + Math.sin(t * 2.4) * 1.5;
+    ctx.shadowBlur = 34; ctx.shadowColor = '#44eeff';
+    ctx.fillStyle = '#0aa8cc';
+    ctx.beginPath(); ctx.arc(x, y, pr, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#66eeff';
+    ctx.beginPath(); ctx.arc(x, y, pr * 0.56, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(x, y, pr * 0.25, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.restore();
+}
+
 function drawBoss() {
     if (!boss) return;
+    if (boss.s2) { drawBoss2(); return; }
     const { x, y, width, height } = boss;
     ctx.save();
 
@@ -1259,6 +1667,23 @@ function drawBoss() {
 // ============================================================
 
 function spawnMidBoss() {
+    // ── STAGE 2 中ボス「VOID HUNTER」──
+    // 8の字軌道で飛び回り、狙い3WAYプラズマと8方向リングを交互に撃つ
+    if (currentStage === 2) {
+        midBoss = {
+            x: canvas.width / 2, y: -90,
+            width: 120, height: 76,
+            speed: 1.0, targetY: 130,
+            arrived: false,
+            phase: 0,             // 8の字軌道の位相
+            volley: 0,            // 攻撃パターン交互切替カウンタ
+            s2: true,
+            hp: 22, maxHp: 22,
+            lastShotTime: Date.now() + 1800
+        };
+        return;
+    }
+
     midBoss = {
         x: canvas.width / 2, y: -90,
         width: 110, height: 70,
@@ -1280,6 +1705,47 @@ function updateMidBoss() {
             midBoss.y       = midBoss.targetY;
             midBoss.arrived = true;
         }
+    }
+
+    // ── STAGE 2「VOID HUNTER」：8の字軌道 + 交互攻撃 ──
+    if (midBoss.arrived && midBoss.s2) {
+        midBoss.phase += 0.012;
+        const cx = canvas.width / 2;
+        midBoss.x = cx + Math.sin(midBoss.phase) * (canvas.width / 2 - midBoss.width / 2 - 20);
+        midBoss.y = midBoss.targetY + Math.sin(midBoss.phase * 2) * 34;
+
+        const now = Date.now();
+        if (now - midBoss.lastShotTime >= 1800) {
+            if (midBoss.volley % 2 === 0) {
+                // 攻撃A：プレイヤー狙い3WAYプラズマ
+                const dx   = player.x - midBoss.x;
+                const dy   = player.y - midBoss.y;
+                const base = Math.atan2(dy, dx);
+                [-0.28, 0, 0.28].forEach(off => {
+                    const a = base + off, spd = 2.9;
+                    midBossBullets.push({
+                        x: midBoss.x, y: midBoss.y + midBoss.height / 2,
+                        width: 10, height: 10,
+                        vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+                        plasma: true
+                    });
+                });
+            } else {
+                // 攻撃B：8方向プラズマリング
+                for (let i = 0; i < 8; i++) {
+                    const a = (Math.PI * 2 / 8) * i + Math.PI / 8, spd = 2.2;
+                    midBossBullets.push({
+                        x: midBoss.x, y: midBoss.y,
+                        width: 9, height: 9,
+                        vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+                        plasma: true
+                    });
+                }
+            }
+            midBoss.volley++;
+            midBoss.lastShotTime = now;
+        }
+        return;
     }
 
     // 到着後：左右往復 + 3WAY弾発射
@@ -1307,8 +1773,81 @@ function updateMidBoss() {
     }
 }
 
+// STAGE 2 中ボス「VOID HUNTER」ビジュアル（マンタ型・紫／マゼンタ発光）
+function drawMidBoss2() {
+    const { x, y, width, height } = midBoss;
+    const hw = width / 2, hh = height / 2;
+    const t  = Date.now() * 0.004;
+    ctx.save();
+
+    // 残像グロー（機体の後方にぼんやり）
+    ctx.globalAlpha = 0.16;
+    ctx.fillStyle = '#aa44ff';
+    ctx.beginPath();
+    ctx.ellipse(x, y - 10, hw * 0.9, hh * 0.7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // 左右の大翼（マンタ型シルエット）
+    const wingGrad = ctx.createLinearGradient(x - hw, y, x + hw, y);
+    wingGrad.addColorStop(0,   '#160828');
+    wingGrad.addColorStop(0.5, '#2c1050');
+    wingGrad.addColorStop(1,   '#160828');
+    ctx.fillStyle = wingGrad;
+    ctx.beginPath();
+    ctx.moveTo(x, y - hh + 8);
+    ctx.quadraticCurveTo(x - hw * 0.9, y - hh, x - hw, y + 6);
+    ctx.quadraticCurveTo(x - hw * 0.5, y + hh * 0.5, x, y + hh);
+    ctx.quadraticCurveTo(x + hw * 0.5, y + hh * 0.5, x + hw, y + 6);
+    ctx.quadraticCurveTo(x + hw * 0.9, y - hh, x, y - hh + 8);
+    ctx.closePath();
+    ctx.fill();
+
+    // 翼輪郭（マゼンタ発光）
+    ctx.shadowBlur = 14; ctx.shadowColor = '#ff44cc';
+    ctx.strokeStyle = '#cc44aa'; ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // 翼の発光ライン
+    ctx.strokeStyle = 'rgba(200, 100, 255, 0.4)'; ctx.lineWidth = 1;
+    [-0.65, -0.35, 0.35, 0.65].forEach(f => {
+        ctx.beginPath();
+        ctx.moveTo(x + hw * f, y - 6);
+        ctx.lineTo(x + hw * f * 0.55, y + hh * 0.55);
+        ctx.stroke();
+    });
+
+    // 中央胴体
+    const bodyGrad = ctx.createLinearGradient(x, y - hh, x, y + hh);
+    bodyGrad.addColorStop(0, '#3c1868');
+    bodyGrad.addColorStop(1, '#180830');
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 20, hh * 0.95, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 8; ctx.shadowColor = '#aa44ff';
+    ctx.strokeStyle = '#aa55ee'; ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // コア（脈動マゼンタ）
+    const pr = 11 + Math.sin(t) * 2;
+    ctx.shadowBlur = 24; ctx.shadowColor = '#ff44cc';
+    ctx.fillStyle = '#cc2299';
+    ctx.beginPath(); ctx.arc(x, y, pr, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ff99ee';
+    ctx.beginPath(); ctx.arc(x, y, pr * 0.55, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(x, y, pr * 0.22, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.restore();
+}
+
 function drawMidBoss() {
     if (!midBoss) return;
+    if (midBoss.s2) { drawMidBoss2(); return; }
     const { x, y, width, height } = midBoss;
     ctx.save();
 
@@ -1445,8 +1984,9 @@ function updateMidBossBullets() {
     for (let i = midBossBullets.length - 1; i >= 0; i--) {
         const b = midBossBullets[i];
         b.x += b.vx || 0;
-        b.y += b.speed;
-        if (b.y > canvas.height + 20 || b.x < -20 || b.x > canvas.width + 20) {
+        // Stage2 プラズマは vx/vy 移動、Stage1 弾は従来の speed 直下
+        b.y += b.vy !== undefined ? b.vy : b.speed;
+        if (b.y > canvas.height + 20 || b.y < -30 || b.x < -20 || b.x > canvas.width + 20) {
             midBossBullets.splice(i, 1);
         }
     }
@@ -1454,6 +1994,20 @@ function updateMidBossBullets() {
 
 function drawMidBossBullets() {
     midBossBullets.forEach(b => {
+        if (b.plasma) {
+            // STAGE 2 プラズマオーブ（マゼンタ発光）
+            ctx.save();
+            ctx.shadowBlur  = 16;
+            ctx.shadowColor = '#ff44dd';
+            const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, 8);
+            g.addColorStop(0,   '#ffffff');
+            g.addColorStop(0.4, '#ff99ee');
+            g.addColorStop(1,   'rgba(200, 30, 160, 0)');
+            ctx.fillStyle = g;
+            ctx.beginPath(); ctx.arc(b.x, b.y, 8, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+            return;
+        }
         ctx.save();
         ctx.shadowBlur  = 10;
         ctx.shadowColor = '#00ffcc';
@@ -1474,7 +2028,8 @@ function drawBossWarning(now) {
     // フェーズに応じてテキストと色を変える
     const isFinal  = gamePhase === 'bossWarning';
     const label    = isFinal ? 'FINAL BOSS WARNING' : 'BOSS WARNING';
-    const color    = isFinal ? '#ff2222' : '#00ddaa';
+    // Stage2 の中ボスWARNINGは紫（ステージテーマに合わせる）
+    const color    = isFinal ? '#ff2222' : (currentStage === 2 ? '#cc66ff' : '#00ddaa');
     const halfSpan = isFinal ? 300 : 200;
 
     // 背景オーバーレイ
@@ -1519,7 +2074,7 @@ function updateBossBullets() {
         } else {
             b.y += b.speed;
         }
-        if (b.y > canvas.height + 30 || b.x < -30 || b.x > canvas.width + 30) {
+        if (b.y > canvas.height + 30 || b.y < -30 || b.x < -30 || b.x > canvas.width + 30) {
             bossBullets.splice(i, 1);
         }
     }
@@ -1527,6 +2082,20 @@ function updateBossBullets() {
 
 function drawBossBullets() {
     bossBullets.forEach(b => {
+        if (b.plasma) {
+            // STAGE 2 プラズマオーブ（マゼンタ発光・大玉）
+            ctx.save();
+            ctx.shadowBlur  = 18;
+            ctx.shadowColor = '#ff44dd';
+            const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, 8);
+            g.addColorStop(0,   '#ffffff');
+            g.addColorStop(0.4, '#ff88ee');
+            g.addColorStop(1,   'rgba(220, 30, 180, 0)');
+            ctx.fillStyle = g;
+            ctx.beginPath(); ctx.arc(b.x, b.y, 8, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+            return;
+        }
         ctx.save();
         ctx.shadowBlur  = 16;
         ctx.shadowColor = '#ff0000';
@@ -1569,9 +2138,9 @@ function checkCollisions() {
         for (let ei = enemies.length - 1; ei >= 0; ei--) {
             const e = enemies[ei];
             if (isHit(b.x, b.y, b.width, b.height, e.x, e.y, e.width, e.height)) {
-                score += SCORE_PER_KILL;
+                score += currentStage === 2 ? 150 : SCORE_PER_KILL;  // Stage2 は1.5倍
                 AudioManager.playSE('enemyDestroy');
-                createExplosion(e.x, e.y);
+                createExplosion(e.x, e.y, e.s2 ? S2_EXPLOSION_COLORS : undefined);
                 if (Math.random() < ITEM_DROP_CHANCE) {
                     items.push({ x: e.x, y: e.y, radius: 10, speed: 1.2, pulse: 0 });
                 }
@@ -1650,7 +2219,8 @@ function checkCollisions() {
                     specialBonusTime = Date.now();
                 }
                 if (boss.hp <= 0) {
-                    createBigExplosion(boss.x, boss.y, boss.width, boss.height);
+                    createBigExplosion(boss.x, boss.y, boss.width, boss.height,
+                                       boss.s2 ? S2_EXPLOSION_COLORS : undefined);
                     boss             = null;
                     bossDefeated     = true;
                     bossDefeatedTime = Date.now();
@@ -1683,7 +2253,8 @@ function checkCollisions() {
                     specialBonusTime = Date.now();
                 }
                 if (midBoss.hp <= 0) {
-                    createBigExplosion(midBoss.x, midBoss.y, midBoss.width, midBoss.height);
+                    createBigExplosion(midBoss.x, midBoss.y, midBoss.width, midBoss.height,
+                                       midBoss.s2 ? S2_EXPLOSION_COLORS : undefined);
                     midBoss               = null;
                     midBossBullets.length = 0;
                     enemies.length        = 0;
@@ -1826,12 +2397,12 @@ function drawBossBonus() {
 
     if (midBossDefeated) {
         label    = 'BONUS';
-        amount   = '+1000';
+        amount   = currentStage === 2 ? '+1500' : '+1000';
         elapsed  = now - midBossDefeatedTime;
         duration = MID_BOSS_BONUS_DURATION;
     } else if (bossDefeated && !bossBonusAdded) {
         label    = 'FINAL BOSS BONUS';
-        amount   = '+2000';
+        amount   = currentStage === 2 ? '+3000' : '+2000';
         elapsed  = now - bossDefeatedTime;
         duration = FINAL_BOSS_BONUS_DURATION;
     }
@@ -1944,7 +2515,7 @@ function drawUI() {
     ctx.fillText('STAGE', canvas.width - 14, 30);
     ctx.fillStyle = '#ffffff';
     ctx.font      = 'bold 28px monospace';
-    ctx.fillText('1', canvas.width - 14, 62);
+    ctx.fillText(String(currentStage), canvas.width - 14, 62);
     ctx.textAlign = 'left';
 
     // 中ボス HP バー
@@ -2121,7 +2692,10 @@ function restartGame() {
     invincibleUntil  = 0;
     lastShotTime     = 0;
 
-    // --- フェーズ・ボス関連リセット ---
+    // --- ステージ・フェーズ・ボス関連リセット ---
+    currentStage            = 1;
+    stageTransitionStart    = 0;
+    warpFactor              = 1;
     gamePhase               = 'stage';
     killCount               = 0;
     killCount2              = 0;
@@ -2313,7 +2887,7 @@ function drawHowToPlayScreen() {
     const tips = [
         'Collect Power Items to level up your weapon.',
         'LEVEL 4 unlocks SPECIAL attack.',
-        'Defeat the Mid Boss and Final Boss!',
+        'Clear 2 stages to complete the mission!',
     ];
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(160, 200, 255, 0.75)';
@@ -2326,6 +2900,94 @@ function drawHowToPlayScreen() {
     ctx.fillText('Press ESC to Return to Title', cx, cy + 152);
 
     ctx.restore();
+}
+
+
+// ============================================================
+// 8-A-2. ステージ遷移（STAGE 1 CLEAR → ワープ → STAGE 2）
+// ============================================================
+
+// Stage2 の開始処理：カウンタ・ボス・弾をリセットして wave1 から再開
+function beginStage2() {
+    currentStage = 2;
+    gamePhase    = 'stage';
+    warpFactor   = 1;
+
+    // カウンタ・ボス関連をステージ2用にリセット
+    killCount  = 0;
+    killCount2 = 0;
+    midBoss = null;
+    boss    = null;
+    bossDefeated     = false;
+    bossDefeatedTime = 0;
+    bossBonusAdded   = false;
+    midBossDefeated      = false;
+    midBossDefeatedTime  = 0;
+    midBossBonusAdded    = false;
+    midBossSpecialBonusAdded = false;   // Stage2 でも SPECIAL ボーナス獲得可能に
+    bossSpecialBonusAdded    = false;
+    midBossWarningStartTime  = 0;
+    bossWarningStartTime     = 0;
+
+    // 画面上の弾・敵をクリア（アイテム・爆発はそのまま残す）
+    enemies.length        = 0;
+    enemyBullets.length   = 0;
+    midBossBullets.length = 0;
+    bossBullets.length    = 0;
+
+    lastEnemySpawnTime = Date.now() + 500;   // 開始直後に少し間を置く
+    AudioManager.playBGM('game');
+}
+
+// 遷移演出のオーバーレイテキスト描画
+function drawStageTransition(now) {
+    const el = now - stageTransitionStart;
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 2;
+
+    ctx.save();
+    ctx.textAlign = 'center';
+
+    // ── STAGE 1 CLEAR（0〜2400ms・金色）──
+    if (el < 2400) {
+        let a = Math.min(1, el / 400);
+        if (el > 1900) a *= Math.max(0, 1 - (el - 1900) / 500);
+        ctx.globalAlpha = a;
+        ctx.shadowBlur  = 30;
+        ctx.shadowColor = '#ffcc00';
+        ctx.fillStyle   = '#ffe066';
+        ctx.font        = 'bold 54px monospace';
+        ctx.fillText('STAGE 1 CLEAR', cx, cy - 30);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle  = 'rgba(220, 235, 255, 0.9)';
+        ctx.font       = '20px monospace';
+        ctx.fillText('SCORE  ' + score.toLocaleString(), cx, cy + 18);
+    }
+
+    // ── STAGE 2 タイトル（2600ms〜・紫）──
+    if (el >= 2600) {
+        const a = Math.min(1, (el - 2600) / 500);
+        ctx.globalAlpha = a;
+        ctx.shadowBlur  = 40;
+        ctx.shadowColor = '#aa44ff';
+        ctx.fillStyle   = '#d8b0ff';
+        ctx.font        = 'bold 64px monospace';
+        ctx.fillText('STAGE 2', cx, cy - 28);
+        ctx.shadowBlur  = 16;
+        ctx.shadowColor = '#ff44cc';
+        ctx.fillStyle   = 'rgba(255, 150, 220, 0.9)';
+        ctx.font        = '22px monospace';
+        ctx.fillText('- DEEP NEBULA ZONE -', cx, cy + 18);
+        if (el >= 3400 && Math.floor(now / 400) % 2 === 0) {
+            ctx.shadowBlur = 0;
+            ctx.fillStyle  = 'rgba(200, 220, 255, 0.85)';
+            ctx.font       = '18px monospace';
+            ctx.fillText('GET READY', cx, cy + 64);
+        }
+    }
+
+    ctx.restore();
+    ctx.textAlign = 'left';
 }
 
 
@@ -2478,38 +3140,59 @@ function gameLoop() {
         return;
     }
 
-    // --- 背景（濃紺）---
-    ctx.fillStyle = '#00000e';
+    // --- 背景（Stage1: 濃紺 / Stage2: 紫がかった深宇宙）---
+    const s2bg = currentStage === 2 || gamePhase === 'stageTransition';
+    ctx.fillStyle = s2bg ? '#040014' : '#00000e';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     // --- 更新（位置を動かす）---
     const now = Date.now();
     updateStars(); // 星は常に流れ続ける（ポーズ中も流れる）
     if (!gameOver && !paused) {
-        // 中ボスボーナス遅延加算 → stage2 フェーズ移行
+        // 中ボスボーナス遅延加算 → stage2（wave2）フェーズ移行
         if (midBossDefeated && !midBossBonusAdded &&
             now - midBossDefeatedTime >= MID_BOSS_BONUS_DURATION) {
-            score            += 1000;
+            score            += currentStage === 2 ? 1500 : 1000;
             midBossBonusAdded  = true;
             midBossDefeated    = false;
             gamePhase          = 'stage2';
-            AudioManager.playBGM('game');  // stage2: ゲームBGMへ戻る
+            AudioManager.playBGM('game');  // wave2: ゲームBGMへ戻る
         }
 
         // 最終ボスボーナス遅延加算
         if (bossDefeated && !bossBonusAdded &&
             now - bossDefeatedTime >= FINAL_BOSS_BONUS_DURATION) {
-            score        += 2000;
+            score        += currentStage === 2 ? 3000 : 2000;
             bossBonusAdded = true;
         }
 
-        // ボス撃破から一定時間後にエンディングへ移行
+        // ボス撃破から一定時間後：
+        //   Stage1 → ステージ遷移演出（STAGE 1 CLEAR → ワープ → STAGE 2）
+        //   Stage2 → 従来どおりエンディングへ
         if (bossDefeated && !stageClear && now - bossDefeatedTime >= STAGE_CLEAR_DELAY) {
-            stageClear      = true;
-            gameState       = 'ending';
-            endingStartTime = Date.now();
-            AudioManager.playBGM('clear');
-            AudioManager.playSE('clear');
+            if (currentStage === 1) {
+                bossDefeated         = false;
+                gamePhase            = 'stageTransition';
+                stageTransitionStart = now;
+                AudioManager.stopBGM();
+                AudioManager.playSE('clear');
+            } else {
+                stageClear      = true;
+                gameState       = 'ending';
+                endingStartTime = Date.now();
+                AudioManager.playBGM('clear');
+                AudioManager.playSE('clear');
+            }
+        }
+
+        // ステージ遷移演出の進行（ワープ加速 → STAGE 2 開始）
+        if (gamePhase === 'stageTransition') {
+            const el = now - stageTransitionStart;
+            if      (el < 1800) warpFactor = 1;
+            else if (el < 2600) warpFactor = 1 + ((el - 1800) / 800) * 11;   // 加速
+            else if (el < 4800) warpFactor = 12;                             // 巡航
+            else                warpFactor = Math.max(1, 12 - ((el - 4800) / 800) * 11); // 減速
+            if (el >= STAGE_TRANSITION_DURATION) beginStage2();
         }
 
         if (!stageClear) {
@@ -2547,7 +3230,12 @@ function gameLoop() {
     ctx.textAlign   = 'left';
 
     // --- 描画（順番が奥→手前になるように）---
-    drawStars();           // 一番奥
+    if (s2bg) {
+        updateNebulaAndDust();  // 星と同様、ポーズ中も背景は流れ続ける
+        drawNebula();           // ネビュラ雲（最奥）
+    }
+    drawStars();           // 星
+    if (s2bg) drawDust();  // 宇宙塵（星の手前を高速で流れる）
     drawItems();           // アイテム
     drawBeams();           // プレイヤービーム
     drawEnemies();         // 敵機
@@ -2566,6 +3254,9 @@ function gameLoop() {
     // WARNING は全要素の上に重ねて表示
     if (gamePhase === 'midBossWarning') drawBossWarning(now);
     if (gamePhase === 'bossWarning')    drawBossWarning(now);
+
+    // ステージ遷移演出（STAGE 1 CLEAR → STAGE 2）
+    if (gamePhase === 'stageTransition') drawStageTransition(now);
 
     // PAUSED オーバーレイ（最前面）
     if (paused) {

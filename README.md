@@ -4,7 +4,10 @@ SPACE RESCUE is a retro-inspired sci-fi space shooter where you take control of 
 ---
 ## Features
 - Classic arcade-style space shooter
-- Mid Boss & Final Boss battles
+- 2 Stages: Stage 1 (retro) & Stage 2 "Deep Nebula Zone" (modern sci-fi visuals)
+- Mid Boss & Final Boss battles in every stage
+- Stage 2 exclusive bosses: VOID HUNTER & NEBULA DREADNOUGHT
+- Warp-jump stage transition
 - 4-Level Power System
 - SPECIAL Cannon Attack
 - Retro-inspired gameplay
@@ -32,10 +35,7 @@ SPACE RESCUE is a retro-inspired sci-fi space shooter where you take control of 
 - Git
 ---
 ## Future Updates
-Stage 2 is planned with:
-- New enemies
-- New stages
-- Enhanced boss battles
+- Stage 3 and beyond
 - Additional gameplay mechanics
 ---
 ## Credits
