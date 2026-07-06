@@ -1236,9 +1236,9 @@ function spawnBoss() {
             movePhase:    0,
             volley:       0,     // 攻撃パターン交互切替カウンタ
             s2:           true,
-            hp:           40,
-            maxHp:        40,
-            shotInterval: 1700,
+            hp:           36,
+            maxHp:        36,
+            shotInterval: 2000,  // 攻撃間隔（隙をやや広めに）
             lastShotTime: Date.now() + 2000
         };
         return;
@@ -1296,25 +1296,29 @@ function updateBoss() {
             if (boss.s2) {
                 // STAGE 2：5WAY扇状プラズマ ⇔ プレイヤー狙い3連プラズマ の交互
                 if (boss.volley % 2 === 0) {
+                    // 攻撃A：5WAY扇状プラズマ（弾速控えめ・回避ルートを確保）
                     [-40, -20, 0, 20, 40].forEach(deg => {
-                        const rad = deg * Math.PI / 180, spd = 2.6;
+                        const rad = deg * Math.PI / 180, spd = 2.4;
                         bossBullets.push({
                             x: boss.x, y: boss.y + boss.height / 2,
-                            width: 11, height: 11,
+                            width: 10, height: 10,
                             vx: Math.sin(rad) * spd,
                             vy: Math.cos(rad) * spd,
                             plasma: true
                         });
                     });
                 } else {
+                    // 攻撃B：プレイヤー狙い3連プラズマ
+                    // 拡散をやや広め（±15°）にして、小さな横移動で中央弾を
+                    // かわせば左右の弾に当たらない「回避レーン」を作る
                     const dx   = player.x - boss.x;
                     const dy   = player.y - boss.y;
                     const base = Math.atan2(dy, dx);
-                    [-0.18, 0, 0.18].forEach(off => {
-                        const spd = 3.1;
+                    [-0.26, 0, 0.26].forEach(off => {
+                        const spd = 2.8;
                         bossBullets.push({
                             x: boss.x, y: boss.y + boss.height / 2,
-                            width: 11, height: 11,
+                            width: 10, height: 10,
                             vx: Math.cos(base + off) * spd,
                             vy: Math.sin(base + off) * spd,
                             plasma: true
