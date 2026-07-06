@@ -35,8 +35,7 @@ SPACE RESCUE is a retro-inspired sci-fi space shooter where you take control of 
 - Git
 ---
 ## Future Updates
-- Stage 3 and beyond
-- Additional gameplay mechanics
+- Minor improvements if needed
 ---
 ## Credits
 **A Game by KENNY AI WORKS**
