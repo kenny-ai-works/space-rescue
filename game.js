@@ -70,9 +70,13 @@ let paused = false; // 一時停止フラグ
 let gameState = 'title';
 
 // タイトル背景画像（title_bg.png があれば使用、なければcanvasで描画）
+// 画像の読み込みは非同期のため、読み込み完了（または失敗）を待ってから
+// ゲームループを開始することで、フォールバック描画が一瞬表示されてから
+// title_bg.png に切り替わる「チラつき」を防ぐ（起動処理は末尾を参照）。
 const titleBgImage = new Image();
 let   titleBgLoaded = false;
-titleBgImage.onload = () => { titleBgLoaded = true; };
+titleBgImage.onload  = () => { titleBgLoaded = true; startGameLoopOnce(); };
+titleBgImage.onerror = () => { startGameLoopOnce(); }; // 読み込み失敗時はフォールバック描画のまま開始
 titleBgImage.src = 'title_bg.png';
 
 // クレジット画像（credits.png があれば使用、なければcanvasで描画）
@@ -3307,4 +3311,23 @@ gameLoop = function() {
 // （ページ読み込み直後の一瞬の素のキャンバスを隠す）
 ctx.fillStyle = '#00000e';
 ctx.fillRect(0, 0, canvas.width, canvas.height);
-gameLoop();
+
+// title_bg.png の読み込み完了（またはエラー）を待ってからループ開始。
+// これにより、フォールバック描画（canvas生成のタイトル画面）が
+// 一瞬表示されてから title_bg.png に切り替わるチラつきを防ぎ、
+// 最初のフレームから自然に title_bg.png が表示される。
+// 万一 onload/onerror が発火しない場合に備え、安全策として
+// 一定時間後には必ずループを開始するタイムアウトも設ける。
+let _gameLoopStarted = false;
+function startGameLoopOnce() {
+    if (_gameLoopStarted) return;
+    _gameLoopStarted = true;
+    gameLoop();
+}
+if (titleBgImage.complete) {
+    // すでに読み込み済み（キャッシュ等）の場合は即座に開始
+    titleBgLoaded = titleBgImage.naturalWidth > 0;
+    startGameLoopOnce();
+} else {
+    setTimeout(startGameLoopOnce, 1500); // フォールバックの安全策
+}
